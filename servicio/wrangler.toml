@@ -9,9 +9,9 @@ main = "src/index.js"
 compatibility_date = "2026-10-01"
 
 [vars]
-TENANT_ID = ""        # Id. de directorio (inquilino)
-CLIENT_ID = ""        # Id. de aplicación de «QUEMPIN Servicio de terreno»
-SITIO_ID = ""         # id del sitio Gestión de Proyectos
+TENANT_ID = "368afb81-f6a9-4b23-95ff-bd048dca44fd"        # Id. de directorio (inquilino)
+CLIENT_ID = "badd6850-b949-4794-8778-0bbaf611d883"        # Id. de aplicación de «QUEMPIN Servicio de terreno»
+SITIO_ID = "quempinspa2020.sharepoint.com,9941d7c8-3c2d-41a8-8d20-a60992eb43b2,74c79073-40ea-4afe-912d-b5653654c450"         # id del sitio Gestión de Proyectos
 # Carpeta de Intercambio del sistema Quempin, en el sitio de Formulación (solo lectura). Vacío = sin conexión (docs/quempin.md)
 # Son los mismos identificadores que usa el Portal en js/graph.js (GX.drive y GX.carpeta).
 INTERCAMBIO_DRIVE = "b!7n6BO-PLyEaoaZ05I5CSF6_hie4BPYlGoCU0USOuR0AVuWARVcwLSrt9w9nXe4D_"
