@@ -41,9 +41,11 @@ export async function crearCiclo(req, env, contrato, persona) {
   if (!Array.isArray(d.tareas)) errores.push('tareas');
   if (errores.length) return mal({ error: 'datos', errores }, 400);
   const elegidas = new Set(d.tareas);
-  const grupos = JSON.parse(contrato.contenido).grupos
+  const programa = JSON.parse(contrato.contenido);
+  const grupos = programa.grupos
     .map(({ cada, ...g }) => ({ ...g, tareas: g.tareas.filter((t) => elegidas.has(t.id)).map(({ cada: _, ...t }) => t) }))
     .filter((g) => g.tareas.length);
+  const equipos = (programa.equipos || []).filter((e) => grupos.some((g) => g.equipo === e.id));
   const base = contrato.req || contrato.clave.split(':')[1];
   const clave = `pau:${base.slice(0, 40)}-${d.mes}-${crypto.randomUUID().slice(0, 4)}`;
   const ahora = new Date().toISOString();
@@ -51,7 +53,7 @@ export async function crearCiclo(req, env, contrato, persona) {
   const r = await env.DB.prepare(`INSERT INTO pautas (clave, req, titulo, lugar, estado, version, contenido, creado, creado_por, modificado, modificado_por)
     SELECT ?1, NULL, ?2, ?3, 'borrador', 1, ?4, ?5, ?6, ?5, ?6
      WHERE NOT EXISTS (SELECT 1 FROM ciclos c JOIN pautas p ON p.clave = c.clave WHERE c.contrato = ?7 AND p.titulo = ?2)`)
-    .bind(clave, nombre, contrato.lugar, JSON.stringify({ grupos }), ahora, persona.iniciales, contrato.clave).run();
+    .bind(clave, nombre, contrato.lugar, JSON.stringify(equipos.length ? { grupos, equipos } : { grupos }), ahora, persona.iniciales, contrato.clave).run();
   if (!r.meta.changes) return mal({ error: 'ciclo-repetido' }, 409);
   await env.DB.prepare('INSERT INTO ciclos (clave, contrato, mes) VALUES (?, ?, ?)').bind(clave, contrato.clave, d.mes).run();
   return { clave };

@@ -4,10 +4,14 @@
 import { respuesta, leerJson } from './http.js';
 import { borrarArchivo } from './graph.js';
 import { esContrato, contratoDe, marcarContrato, cambiarModalidad, crearCiclo, eventoEntrega, entregaDe, historialDe } from './ciclos.js';
+import { expandir, MAX_UNIDADES } from '../../app/pauta.js';
 import { rutaFichas, leerFichaDe, traerFicha } from './fichas.js';
 
 export const CLAVE = /^(req|tag|pau):[^\s/\\]{1,80}$/;
-export const ID_TAREA = /^[a-z0-9]{6,12}$/;
+const ID = /^[a-z0-9]{6,12}$/;
+// En una pauta de varias unidades, la tarea de la unidad 3 termina en «-3» (app/pauta.js, expandir).
+export const ID_TAREA = /^[a-z0-9]{6,12}(-[1-9]\d{0,2})?$/;
+const ID_UNIDAD = /^[a-z0-9]{6,12}-[1-9]\d{0,2}$/;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const REQ = /^[0-9A-Za-z-]{1,20}$/;
 const MOMENTOS_FOTO = ['', 'antes', 'durante', 'despues', 'otro'];
@@ -15,6 +19,8 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const CADA = [0, 1, 2, 3, 4, 6, 12, 24]; // meses entre una vez y otra; 0 = en todos los ciclos
 const MAX_GRUPOS = 60;
 const MAX_TAREAS = 500;
+const MAX_REPETIDAS = 2000; // contando cada unidad
+const MAX_EQUIPOS = 20;
 
 export const puedeEditar = (persona) => persona.rol === 'ingeniero' || persona.rol === 'administrador';
 
@@ -27,17 +33,22 @@ export function normalizarContenido(c) {
   const errores = [];
   const vistos = new Set();
   const id = (v) => {
-    if (typeof v !== 'string' || !ID_TAREA.test(v) || vistos.has(v)) errores.push('id');
+    if (typeof v !== 'string' || !ID.test(v) || vistos.has(v)) errores.push('id');
     vistos.add(v);
     return v;
   };
   if (!c || !Array.isArray(c.grupos) || c.grupos.length > MAX_GRUPOS) return { errores: ['grupos'] };
   let tareas = 0;
   const cada = (x) => (x && CADA.includes(x.cada) ? { cada: x.cada } : {}); // sin «cada», una tarea sigue a su grupo
+  const pedidos = Array.isArray(c.equipos) ? c.equipos : [];
+  if (pedidos.length > MAX_EQUIPOS) errores.push('unidades');
+  const equipos = pedidos.slice(0, MAX_EQUIPOS).map((e) => ({ id: id(e && e.id), nombre: linea(e && e.nombre, 80), unidades: Number(e && e.unidades) }));
+  if (equipos.some((e) => !e.nombre || !Number.isInteger(e.unidades) || e.unidades < 2 || e.unidades > MAX_UNIDADES)) errores.push('unidades');
   const grupos = c.grupos.map((g) => ({
     id: id(g && g.id),
     nombre: linea(g && g.nombre, 200),
     ...cada(g),
+    ...(g && equipos.some((e) => e.id === g.equipo) ? { equipo: g.equipo } : {}),
     tareas: (g && Array.isArray(g.tareas) ? g.tareas : []).map((t) => {
       tareas++;
       const fotosMin = Number(t && t.fotosMin);
@@ -53,11 +64,16 @@ export function normalizarContenido(c) {
   }));
   if (tareas > MAX_TAREAS) errores.push('tareas');
   if (grupos.some((g) => !g.nombre || g.tareas.some((t) => !t.nombre))) errores.push('nombre');
-  return { contenido: { grupos }, errores: [...new Set(errores)] };
+  // Sin varias unidades, el contenido queda igual que siempre.
+  const usados = equipos.filter((e) => grupos.some((g) => g.equipo === e.id));
+  const contenido = usados.length ? { grupos, equipos: usados } : { grupos };
+  if (!errores.length && tareasDe(contenido).length > MAX_REPETIDAS) errores.push('tareas');
+  return { contenido, errores: [...new Set(errores)] };
 }
 
+// Todas las tareas que se pueden reportar: con varias unidades, las de cada una.
 export function tareasDe(contenido) {
-  return contenido ? contenido.grupos.flatMap((g) => g.tareas) : [];
+  return contenido ? expandir(contenido).flatMap((g) => g.tareas) : [];
 }
 
 export function validarEvento(e, ahora = new Date()) {
@@ -87,6 +103,11 @@ export function validarEvento(e, ahora = new Date()) {
       datos.momento = e.momento;
     }
     if (e.comentario !== undefined) datos.comentario = parrafo(e.comentario, 2000);
+  } else if (e.tipo === 'unidad') {
+    // Cómo se reconoce una unidad en terreno: su ubicación, el número del cliente, la serie…
+    if (!ID_UNIDAD.test(e.unidad || '')) errores.push('unidad');
+    datos = { nombre: linea(e.nombre, 80) };
+    if (!datos.nombre) errores.push('nombre');
   } else if (e.tipo === 'borrar') {
     if (!UUID.test(e.foto || '')) errores.push('foto');
     datos = { foto: e.foto };
@@ -109,7 +130,7 @@ export function validarEvento(e, ahora = new Date()) {
     evento: {
       tipo: e.tipo,
       clave: e.clave,
-      tarea: e.tipo === 'avance' || e.tipo === 'revision' ? e.tarea : null,
+      tarea: e.tipo === 'unidad' ? e.unidad : e.tipo === 'avance' || e.tipo === 'revision' ? e.tarea : null,
       visita: e.tipo === 'reporte' ? e.visita : null,
       datos,
       // Un reloj adelantado no puede dejar su marca «ganando» para siempre.
@@ -157,7 +178,7 @@ export async function rutaPautas(req, env, ruta, persona) {
 
 // Por tarea: cuántas fotos tiene y la última marca («realizada», «no aplica» o «pendiente»).
 export async function avances(env) {
-  const [fotos, marcas, reportes, revisiones, rechazos, entregas] = await env.DB.batch([
+  const [fotos, marcas, reportes, revisiones, rechazos, entregas, nombres, ciclos] = await env.DB.batch([
     env.DB.prepare('SELECT clave, tarea, COUNT(*) AS n FROM fotos GROUP BY clave, tarea'),
     // En SQLite, con MAX() las demás columnas salen de la fila del máximo.
     env.DB.prepare(`SELECT id, clave, tarea, datos, por, t, MAX(t || recibido) FROM eventos
@@ -170,10 +191,13 @@ export async function avances(env) {
                      JOIN fotos f ON f.id = json_extract(e.datos, '$.foto')
                      WHERE e.tipo = 'revision-foto' GROUP BY f.id`),
     env.DB.prepare("SELECT clave, datos, por, recibido FROM eventos WHERE tipo = 'entrega' ORDER BY recibido, rowid"),
+    env.DB.prepare(`SELECT clave, tarea, datos, por, t, MAX(t || recibido) FROM eventos
+                     WHERE tipo = 'unidad' GROUP BY clave, tarea ORDER BY t, recibido`),
+    env.DB.prepare('SELECT clave, contrato FROM ciclos'),
   ]);
   const mapa = new Map();
   const de = (clave) => {
-    if (!mapa.has(clave)) mapa.set(clave, { tareas: {}, sinItem: 0, reporte: null, entrega: null });
+    if (!mapa.has(clave)) mapa.set(clave, { tareas: {}, unidades: {}, sinItem: 0, reporte: null, entrega: null });
     return mapa.get(clave);
   };
   const tarea = (clave, id) => (de(clave).tareas[id] ||= { fotos: 0, estado: 'pendiente' });
@@ -206,9 +230,20 @@ export async function avances(env) {
     if (estado === 'rechazada') Object.assign(x, { estado: 'pendiente', motivo: '' });
     else if (x.estado === 'pendiente') Object.assign(x, { estado: 'realizada', por: r.por });
   }
+  // Las unidades de un contrato son las mismas en todos sus ciclos: se identifican una vez. Lo escrito
+  // en el propio ciclo manda; si no hay nada, vale lo último que se escribió en otro.
+  const contratoDeCiclo = new Map(ciclos.results.map((c) => [c.clave, c.contrato]));
+  const delContrato = new Map();
+  for (const n of nombres.results) {
+    const x = { nombre: JSON.parse(n.datos).nombre, por: n.por };
+    de(n.clave).unidades[n.tarea] = x;
+    const k = contratoDeCiclo.get(n.clave);
+    if (k) delContrato.set(k, { ...delContrato.get(k), [n.tarea]: x });
+  }
+  for (const c of ciclos.results) if (delContrato.has(c.contrato)) de(c.clave).unidades = { ...delContrato.get(c.contrato), ...de(c.clave).unidades };
   for (const r of reportes.results) de(r.clave).reporte = { visita: r.visita, por: r.por, t: r.t };
   for (const e of entregas.results) de(e.clave).entrega = JSON.parse(e.datos).entregada ? { por: e.por, t: e.recibido } : null;
-  return (clave) => mapa.get(clave) || { tareas: {}, sinItem: 0, reporte: null, entrega: null };
+  return (clave) => mapa.get(clave) || { tareas: {}, unidades: {}, sinItem: 0, reporte: null, entrega: null };
 }
 
 // Todo de una vez, para que el celular lo guarde y funcione sin señal.
@@ -223,7 +258,7 @@ async function listarProyectos(env) {
   const avance = await avances(env);
   return respuesta({
     t: new Date().toISOString(),
-    proyectos: results.map((p) => ({ ...p, publicado: undefined, grupos: JSON.parse(p.publicado).grupos, avance: avance(p.clave) })),
+    proyectos: results.map((p) => ({ ...p, publicado: undefined, ...JSON.parse(p.publicado), avance: avance(p.clave) })),
   });
 }
 
@@ -263,6 +298,8 @@ async function guardarEvento(req, env, id, persona) {
     if (await entregaDe(env, evento.clave)) return respuesta({ error: 'entregada' }, 409);
     evento.t = new Date().toISOString();
   }
+  // El identificador sale en el informe: una vez entregado, queda fijo.
+  if (evento.tipo === 'unidad' && await entregaDe(env, evento.clave)) return respuesta({ error: 'entregada' }, 409);
   if (evento.tipo === 'revision' && evento.datos.estado === 'aprobada' && !(await env.DB.prepare('SELECT 1 FROM eventos WHERE id = ?').bind(id).first())) {
     // Se aprueba lo que se vio: si mientras tanto llegó otra foto o cambió la marca, hay que mirar de nuevo.
     const visto = (cuerpo && cuerpo.visto) || {};
@@ -403,7 +440,7 @@ async function crearPauta(req, env, persona) {
 async function quitadasConEvidencia(env, p, contenido) {
   const quedan = new Set(tareasDe(contenido).map((t) => t.id));
   const antes = [...tareasDe(JSON.parse(p.contenido)), ...tareasDe(p.publicado && JSON.parse(p.publicado))];
-  const quitadas = new Map(antes.filter((t) => !quedan.has(t.id)).map((t) => [t.id, t.nombre]));
+  const quitadas = new Map(antes.filter((t) => !quedan.has(t.id)).map((t) => [t.id, t.numero.includes(' ') ? `${t.numero} ${t.nombre}` : t.nombre]));
   if (!quitadas.size) return [];
   const { results } = await env.DB.prepare(
     'SELECT tarea FROM fotos WHERE clave = ?1 UNION SELECT tarea FROM eventos WHERE clave = ?1',

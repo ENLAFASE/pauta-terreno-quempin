@@ -47,6 +47,11 @@ td small { display: block; color: var(--suave); } td.num { font-variant-numeric:
 .tarea input, .tarea textarea { margin: 0; } .tarea textarea { margin-top: 6px; resize: vertical; min-height: 38px; font-size: .92rem; }
 .numero { font-weight: 900; padding-top: 8px; font-variant-numeric: tabular-nums; }
 .mover { display: flex; gap: 4px; } .mover button { min-width: 38px; padding: 6px; }
+.unidades { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; padding: 10px 14px; border-left: 4px solid var(--naranjo); background: var(--superficie); }
+.unidades input { margin: 0; } .unidades input[type="number"] { width: 90px; } .unidades .nombre-unidad { flex: 1; min-width: 180px; max-width: 380px; }
+.repite { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 64px; background: var(--superficie); font-size: .92rem; } .repite select { margin: 0; width: auto; }
+.barra-revision > select { width: auto; max-width: 100%; margin: 0; } .barra-revision + .unidades { margin-top: 14px; }
+#u-grupos { max-height: 240px; overflow: auto; }
 .pie-grupo { padding: 10px 12px; border-top: 1px solid var(--borde); }
 .fila-avance { padding: 12px 0; border-bottom: 1px solid var(--borde); }
 .fila-avance > div:first-child { display: flex; gap: 12px; align-items: baseline; } .fila-avance .chapa { margin-left: auto; }

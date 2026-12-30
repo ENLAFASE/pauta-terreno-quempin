@@ -66,13 +66,20 @@
       <h1 id="proy-titulo"></h1>
       <p id="proy-ciclo" class="ciclo" hidden></p>
       <p id="proy-lugar" class="nota"></p>
+      <button id="unidad-cambiar" class="enlace" type="button" hidden>Cambiar identificador</button>
+      <form id="f-unidad" class="identificar" hidden>
+        <label>¿Cómo se reconoce esta unidad? <input id="unidad-nombre" maxlength="80" autocomplete="off" enterkeyhint="done" required></label>
+        <p class="nota">Su ubicación, el número que usa el cliente, la serie… Así queda en el informe.</p>
+        <p id="unidad-error" class="mensaje" role="alert"></p>
+        <button class="boton">Guardar y ver las tareas</button>
+      </form>
       <div class="avance"><div class="barra"><span id="proy-barra"></span></div><b id="proy-texto"></b></div>
       <button id="proy-corregir" class="aviso corregir" type="button" hidden></button>
-      <p class="guia">Toca la tarea que quieres reportar.</p>
+      <p id="proy-guia" class="guia">Toca la tarea que quieres reportar.</p>
       <input id="buscar-tarea" class="buscar" type="search" placeholder="Buscar una tarea" aria-label="Buscar una tarea" hidden>
       <div id="grupos"></div>
       <a id="ir-suelta" class="enlace">Subir una foto que no es de ninguna tarea</a>
-      <div class="pie"><div class="pie-caja"><a id="ir-reporte" class="boton">Terminé: revisar y enviar</a></div></div>
+      <div class="pie"><div class="pie-caja"><a id="ir-reporte" class="boton">Terminé: revisar y enviar</a><a id="ir-unidades" class="boton secundario" hidden>Volver a las unidades</a></div></div>
     </section>
 
     <section id="pantalla-tarea" class="con-pie" hidden>

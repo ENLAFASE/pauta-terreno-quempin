@@ -101,7 +101,7 @@ CREATE INDEX IF NOT EXISTS fotos_clave ON fotos (clave, tarea);
 
 CREATE TABLE IF NOT EXISTS eventos (
   id       TEXT PRIMARY KEY,          -- el UUID que crea el celular
-  tipo     TEXT NOT NULL,             -- avance, foto (cambia momento o comentario), borrar, reporte, revision, revision-foto, entrega
+  tipo     TEXT NOT NULL,             -- avance, foto (cambia momento o comentario), borrar, reporte, unidad (su identificador), revision, revision-foto, entrega
   clave    TEXT NOT NULL,
   tarea    TEXT,
   visita   TEXT,

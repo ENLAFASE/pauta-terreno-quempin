@@ -20,6 +20,57 @@ export function copiarGrupos(grupos) {
   return grupos.map((g) => grupoNuevo(g.nombre, g.tareas.map((t) => ({ ...tareaNueva(), ...t, id: nuevoIdTarea() }))));
 }
 
+// Lo mismo con sus equipos de varias unidades. Los identificadores de cada unidad no se copian: son del otro proyecto.
+export function copiarContenido({ grupos, equipos = [] }) {
+  const nuevos = new Map(equipos.map((e) => [e.id, { ...e, id: nuevoIdTarea() }]));
+  return {
+    grupos: copiarGrupos(grupos).map((g, i) => (nuevos.has(grupos[i].equipo) ? { ...g, equipo: nuevos.get(grupos[i].equipo).id } : g)),
+    equipos: [...nuevos.values()],
+  };
+}
+
+// ---------- Varias unidades de un mismo equipo ----------
+
+// La oficina dice cuántas unidades hay («Marmita», 10) y qué grupos se repiten en cada una; el técnico
+// identifica cada unidad en el celular. La pauta se guarda una sola vez y aquí se despliega. La unidad 1
+// conserva el id de la tarea: si las unidades se agregan con el trabajo empezado, lo hecho queda en ella.
+export const MAX_UNIDADES = 100;
+const idEnUnidad = (id, n) => (n === 1 ? id : `${id}-${n}`);
+
+// «nombres»: id de la unidad → { nombre }, de avance.unidades.
+export function unidadesDe({ equipos = [] }, nombres = {}) {
+  return equipos.flatMap((e, i) => {
+    const letra = equipos.length > 1 ? String.fromCharCode(65 + i) : 'U';
+    return Array.from({ length: e.unidades }, (_, k) => {
+      const id = `${e.id}-${k + 1}`;
+      const nombre = (nombres[id] && nombres[id].nombre) || '';
+      return { id, equipo: e.id, n: k + 1, codigo: `${letra}${k + 1}`, nombreEquipo: e.nombre, nombre, etiqueta: nombre ? `${e.nombre} ${nombre}` : `${e.nombre} ${k + 1}, sin identificar` };
+    });
+  });
+}
+
+// Los grupos como se trabajan y se informan: numerados, y los de un equipo repetidos por unidad (U3 1.2).
+export function expandir(contenido, nombres = {}) {
+  const unidades = unidadesDe(contenido, nombres);
+  const numerados = contenido.grupos.map((g, i) => ({ ...g, corto: g.nombre, numero: String(i + 1), tareas: g.tareas.map((t, k) => ({ ...t, numero: `${i + 1}.${k + 1}` })) }));
+  const vistos = new Set();
+  return numerados.flatMap((g) => {
+    const suyas = g.equipo ? unidades.filter((u) => u.equipo === g.equipo) : [];
+    if (!suyas.length) return [g];
+    if (vistos.has(g.equipo)) return [];
+    vistos.add(g.equipo);
+    // Por unidad, no por grupo: así se trabaja en terreno y así se lee el informe.
+    return suyas.flatMap((u) => numerados.filter((x) => x.equipo === g.equipo).map((x) => ({
+      ...x,
+      id: idEnUnidad(x.id, u.n),
+      numero: `${u.codigo} ${x.numero}`,
+      nombre: `${u.etiqueta} · ${x.corto}`,
+      unidad: u,
+      tareas: x.tareas.map((t) => ({ ...t, id: idEnUnidad(t.id, u.n), numero: `${u.codigo} ${t.numero}` })),
+    })));
+  });
+}
+
 // Lee una lista pegada desde Word, Excel o el Formulador:
 //   «1 Sala de calderas» o una línea sin número → grupo
 //   «1.1 Limpieza del quemador», «- Limpieza» o una línea con sangría → tarea
@@ -107,8 +158,14 @@ export function tareasQueTocan(grupos, ciclos, mes) {
   for (const g of grupos) {
     for (const t of g.tareas) {
       const cada = t.cada ?? g.cada ?? 0;
-      const hechas = ciclos.filter((c) => c.mes <= mes && c.contenido.grupos.some((x) => x.tareas.some((y) => y.id === t.id))
-        && (c.estado !== 'cerrada' || avanceTarea(c.avance, t.id).estado !== 'pendiente')).map((c) => c.mes).sort();
+      // Con varias unidades, está hecha cuando se hizo en todas.
+      const enCiclo = (c) => {
+        const x = c.contenido.grupos.find((y) => y.tareas.some((z) => z.id === t.id));
+        const e = x && x.equipo && (c.contenido.equipos || []).find((y) => y.id === x.equipo);
+        return x ? Array.from({ length: e ? e.unidades : 1 }, (_, k) => idEnUnidad(t.id, k + 1)) : [];
+      };
+      const hechas = ciclos.filter((c) => c.mes <= mes && enCiclo(c).length
+        && (c.estado !== 'cerrada' || enCiclo(c).every((id) => avanceTarea(c.avance, id).estado !== 'pendiente'))).map((c) => c.mes).sort();
       const ultimo = hechas.at(-1) || null;
       r.set(t.id, { cada, ultimo, toca: !cada || !ultimo || enMeses(mes) - enMeses(ultimo) >= cada });
     }

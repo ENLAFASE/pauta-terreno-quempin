@@ -5,11 +5,11 @@
 import { API, PORTAL } from '../config.js';
 import { nuevoId, nuevoIdDispositivo } from '../util.js';
 import {
-  tareaNueva, grupoNuevo, copiarGrupos, leerLista, avanceTarea, resumir, revisionDe, buscar, coincide, fechaCorta,
+  tareaNueva, grupoNuevo, copiarContenido, nuevoIdTarea, expandir, unidadesDe, MAX_UNIDADES, leerLista, avanceTarea, resumir, revisionDe, buscar, coincide, fechaCorta,
   nombreMes, tareasQueTocan, etapaDe,
 } from '../pauta.js';
 import { PLANTILLAS } from './plantillas.js';
-import { armarInforme, crearDocx, datosDeFicha, CAMPOS_FICHA, CAMPOS_INFORME, TIPOS_INFORME, TIPOS_MANTENIMIENTO,
+import { armarInforme, textoPartidas, crearDocx, datosDeFicha, CAMPOS_FICHA, CAMPOS_INFORME, TIPOS_INFORME, TIPOS_MANTENIMIENTO,
   ESTADOS_EQUIPO, leerEquipos, escribirEquipos, historialHasta } from './informe.js';
 
 const $ = (id) => document.getElementById(id);
@@ -77,7 +77,7 @@ function explicar(e) {
     case 'red': return 'No hay conexión con el servicio. Tus cambios siguen en pantalla: intenta de nuevo.';
     case 'version': return `${c.por || 'Otra persona'} cambió esta pauta mientras la editabas. Copia lo que necesites, vuelve a Proyectos y ábrela de nuevo.`;
     case 'req-ocupado': return `El N° ya lo usa ${c.titulo ? `«${c.titulo}»` : 'otro proyecto'}.`;
-    case 'con-evidencia': return `No se puede quitar porque ya tiene fotos o avances: ${c.tareas.map((t) => `«${t}»`).join(', ')}. Para recuperarlo, vuelve a Proyectos sin guardar y abre la pauta de nuevo.`;
+    case 'con-evidencia': return `No se puede quitar porque ya tiene fotos o avances: ${c.tareas.slice(0, 5).map((t) => `«${t}»`).join(', ')}${c.tareas.length > 5 ? ` y ${c.tareas.length - 5} más` : ''}. Para recuperarlo, vuelve a Proyectos sin guardar y abre la pauta de nuevo.`;
     case 'sin-tareas': return 'Agrega al menos un ítem antes de publicar.';
     case 'requerimiento': return 'Ese N° de requerimiento no existe en Quempin.';
     case 'quempin': return 'Quempin no respondió. Intenta de nuevo en un momento.';
@@ -91,7 +91,8 @@ function explicar(e) {
     case 'permiso': return 'Tu cuenta no puede editar pautas.';
     case 'datos': return c.errores.includes('titulo') ? 'Falta el nombre del proyecto.'
       : c.errores.includes('req') ? 'El N° de requerimiento solo lleva letras, números y guion.'
-        : c.errores.includes('nombre') ? 'Hay un grupo o un ítem sin nombre.' : 'Hay datos que no se pueden guardar.';
+        : c.errores.includes('nombre') ? 'Hay un grupo o un ítem sin nombre.' : c.errores.includes('unidades') ? `Revisa las unidades: cada equipo lleva nombre y entre 2 y ${MAX_UNIDADES} unidades.`
+          : c.errores.includes('tareas') ? 'La pauta quedó demasiado larga. Contando cada unidad, el máximo es de 2.000 ítems.' : 'Hay datos que no se pueden guardar.';
     default: return `El servicio no pudo hacerlo (${e.message}). Intenta de nuevo.`;
   }
 }
@@ -253,7 +254,9 @@ for (const b of document.querySelectorAll('[data-cerrar]')) b.addEventListener('
 
 // ---------- Lista ----------
 
-const resumenDe = (p) => resumir(p.contenido.grupos, (id) => avanceTarea(p.avance, id));
+// Los grupos como se trabajan: numerados y, con varias unidades, uno por unidad.
+const gruposDe = (p) => expandir(p.contenido, p.avance.unidades);
+const resumenDe = (p) => resumir(gruposDe(p), (id) => avanceTarea(p.avance, id));
 
 const chapaEtapa = (p, r) => { const e = etapaDe(p, r); return el('span', { className: `chapa ${e}` }, ETAPA[e]); };
 
@@ -519,6 +522,8 @@ function pintarEditor(enfocar) {
   const programa = actual.esContrato;
   $('sin-grupos').hidden = grupos.length > 0;
   $('sin-grupos').textContent = programa ? 'Este programa está vacío. Agrega un grupo por equipo o recinto, con sus tareas y cada cuánto se hacen.' : 'Esta pauta está vacía. Pega la lista de partidas, usa una plantilla o agrega un grupo.';
+  $('p-unidades').hidden = !grupos.length;
+  pintarEquipos();
   $('grupos').replaceChildren(...grupos.map((g, i) => el('section', { className: `grupo${programa ? ' programa' : ''}` },
     el('div', { className: 'grupo-cabeza' },
       el('span', { className: 'numero', textContent: String(i + 1) }),
@@ -526,8 +531,9 @@ function pintarEditor(enfocar) {
       ...(programa ? [selectorCada(g, false)] : []),
       botonesMover(grupos, i, 'grupo', () => {
         if (g.tareas.length && !confirm(`¿Quitar «${g.nombre || 'este grupo'}» con sus ${g.tareas.length} ítems?`)) return;
-        grupos.splice(i, 1); cambio(); pintarEditor();
+        grupos.splice(i, 1); limpiarEquipos(); cambio(); pintarEditor();
       })),
+    selectorEquipo(g),
     g.tareas.length ? el('div', { className: 'tarea titulos' }, el('span'), el('span', {}, 'Ítem e indicaciones'), ...(programa ? [el('span', {}, 'Cada cuánto')] : []), el('span', {}, 'Cantidad'), el('span', {}, 'Fotos mín.'), el('span')) : null,
     ...g.tareas.map((t, k) => el('div', { className: 'tarea' },
       el('span', { className: 'numero', textContent: `${i + 1}.${k + 1}` }),
@@ -543,6 +549,84 @@ function pintarEditor(enfocar) {
     } })))));
   if (enfocar) $(`x-${enfocar}`).focus();
 }
+
+// ---------- Varias unidades de un mismo equipo ----------
+
+const equiposDe = () => actual.contenido.equipos || [];
+// Un equipo sin grupos no repite nada: se va.
+function limpiarEquipos() {
+  const quedan = equiposDe().filter((e) => actual.contenido.grupos.some((g) => g.equipo === e.id));
+  if (quedan.length) actual.contenido.equipos = quedan; else delete actual.contenido.equipos;
+}
+
+function pintarEquipos() {
+  $('equipos').replaceChildren(...equiposDe().map((e) => {
+    const suyos = actual.contenido.grupos.map((g, i) => (g.equipo === e.id ? i + 1 : 0)).filter(Boolean);
+    const n = el('input', { type: 'number', min: 2, max: MAX_UNIDADES, value: e.unidades, aria: `Cantidad de unidades de ${e.nombre}`, onchange: () => {
+      e.unidades = Math.min(MAX_UNIDADES, Math.max(2, Math.trunc(Number(n.value)) || 2));
+      cambio(); pintarEditor();
+    } });
+    return el('div', { className: 'unidades' }, el('b', {}, e.nombre), n,
+      el('span', {}, `unidades · ${suyos.length === 1 ? `se repite el grupo ${suyos[0]}` : `se repiten los grupos ${suyos.join(', ')}`}`),
+      el('span', { className: 'empuja' }), el('button', { type: 'button', textContent: 'Cambiar', aria: `Cambiar las unidades de ${e.nombre}`, onclick: () => abrirUnidades(e) }));
+  }));
+}
+
+// Solo aparece cuando hay equipos de varias unidades: dice en cada grupo si se repite.
+function selectorEquipo(g) {
+  if (!equiposDe().length) return null;
+  const s = el('select', { onchange: () => { if (s.value) g.equipo = s.value; else delete g.equipo; limpiarEquipos(); cambio(); pintarEditor(); } },
+    el('option', { value: '' }, 'Una sola vez'), ...equiposDe().map((e) => el('option', { value: e.id }, `En cada unidad de ${e.nombre} (${e.unidades})`)));
+  s.value = g.equipo || '';
+  return el('label', { className: 'repite' }, 'Se hace', s);
+}
+
+let equipoAbierto = null; // el que se está cambiando; null al agregar uno
+function abrirUnidades(e) {
+  equipoAbierto = e;
+  $('u-nombre').value = e ? e.nombre : '';
+  $('u-cantidad').value = e ? e.unidades : '';
+  $('u-quitar').hidden = !e;
+  $('u-error').textContent = '';
+  // Al agregar, vienen marcados todos los que no son de otro equipo: casi siempre la pauta entera es de uno.
+  $('u-grupos').replaceChildren(...actual.contenido.grupos.map((g, i) => {
+    const otro = g.equipo && (!e || g.equipo !== e.id) && equiposDe().find((x) => x.id === g.equipo);
+    return el('label', { className: 'casilla' }, el('input', { type: 'checkbox', value: g.id, checked: !otro && (!e || g.equipo === e.id), onchange: contarUnidades }),
+      el('span', {}, `${i + 1} ${g.nombre || 'Sin nombre'}`, otro ? el('small', { className: 'suave' }, ` · ahora de ${otro.nombre}`) : null));
+  }));
+  contarUnidades();
+  $('d-unidades').showModal();
+}
+const gruposMarcados = () => new Set([...document.querySelectorAll('#u-grupos input:checked')].map((c) => c.value));
+function contarUnidades() {
+  const marcados = gruposMarcados();
+  const items = actual.contenido.grupos.filter((g) => marcados.has(g.id)).reduce((n, g) => n + g.tareas.length, 0);
+  const n = Number($('u-cantidad').value);
+  $('u-cuenta').textContent = items && n >= 2 ? `${items} ${items === 1 ? 'ítem' : 'ítems'} en ${n} unidades: ${items * n} en total.` : '';
+}
+$('u-cantidad').addEventListener('input', contarUnidades);
+$('p-unidades').addEventListener('click', () => abrirUnidades(null));
+$('u-quitar').addEventListener('click', () => {
+  for (const g of actual.contenido.grupos) if (g.equipo === equipoAbierto.id) delete g.equipo;
+  limpiarEquipos(); cambio(); pintarEditor();
+  $('d-unidades').close();
+});
+$('f-unidades').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const marcados = gruposMarcados();
+  const nombre = $('u-nombre').value.trim().replace(/\s+/g, ' ');
+  if (!nombre) { $('u-error').textContent = 'Escribe el nombre del equipo.'; return; }
+  if (!marcados.size) { $('u-error').textContent = 'Marca al menos un grupo.'; return; }
+  const e = equipoAbierto || { id: nuevoIdTarea() };
+  Object.assign(e, { nombre, unidades: Number($('u-cantidad').value) });
+  if (!equipoAbierto) actual.contenido.equipos = [...equiposDe(), e];
+  for (const g of actual.contenido.grupos) {
+    if (marcados.has(g.id)) g.equipo = e.id;
+    else if (g.equipo === e.id) delete g.equipo;
+  }
+  limpiarEquipos(); cambio(); pintarEditor();
+  $('d-unidades').close();
+});
 
 $('p-grupo').addEventListener('click', () => { const g = grupoNuevo(); actual.contenido.grupos.push(g); cambio(); pintarEditor(g.id); });
 
@@ -564,7 +648,9 @@ $('p-copiar').addEventListener('click', async () => {
 $('f-copiar').addEventListener('submit', (e) => {
   e.preventDefault();
   const [de, id] = $('k-origen').value.split(' ');
-  agregarGrupos(copiarGrupos(de === 'plantilla' ? PLANTILLAS.find((p) => p.id === id).grupos : pautas.find((p) => p.clave === id).contenido.grupos));
+  const { grupos, equipos } = copiarContenido(de === 'plantilla' ? PLANTILLAS.find((p) => p.id === id) : pautas.find((p) => p.clave === id).contenido);
+  if (equipos.length) actual.contenido.equipos = [...equiposDe(), ...equipos];
+  agregarGrupos(grupos);
   $('d-copiar').close();
 });
 function agregarGrupos(g) {
@@ -704,6 +790,7 @@ function mosaico(fotos) {
 
 const FILTROS = [['', 'Todas'], ['por-revisar', 'Por revisar'], ['rechazada', 'Por corregir'], ['aprobada', 'Aprobadas']];
 let filtro = '';
+let unidadVista = ''; // la unidad que se está revisando; vacío: todas
 const escritos = new Map(); // comentarios a medio escribir: actualizar la vista no los borra
 let errorRevision = null; // { tarea, texto }
 
@@ -796,7 +883,7 @@ async function pintarInforme(aviso = null) {
   try {
     [registro, pauta] = await pedirAvance(clave);
     ficha = pauta.ficha;
-    informe = armarInforme(pauta.contenido.grupos, pauta.avance, registro.fotos, registro.eventos);
+    informe = armarInforme(gruposDe(pauta), pauta.avance, registro.fotos, registro.eventos);
   } catch (x) {
     panel.replaceChildren(el('p', { className: 'error' }, explicar(x)));
     return;
@@ -857,12 +944,30 @@ async function pintarInforme(aviso = null) {
       estadoEquipos.textContent = 'Guardado.';
     } catch (x) { estadoEquipos.className = 'error'; estadoEquipos.textContent = `No se guardó. ${explicar(x)}`; }
   }
+  const unidades = unidadesDe(pauta.contenido, pauta.avance.unidades);
+  // Las unidades entran a los equipos con su mismo código (U3), para indicar cómo quedó cada una.
+  const faltanUnidades = () => {
+    const equipos = leerEquipos(datosDeFicha(ficha, pendientes).equipos);
+    return unidades.filter((u) => u.nombre && equipos.find((e) => e.codigo === u.codigo)?.nombre !== u.etiqueta);
+  };
+  async function traerUnidades() {
+    const equipos = leerEquipos(datosDeFicha(ficha, pendientes).equipos);
+    for (const u of faltanUnidades()) {
+      const ya = equipos.find((e) => e.codigo === u.codigo);
+      if (ya) ya.nombre = u.etiqueta; else equipos.push({ codigo: u.codigo, nombre: u.etiqueta });
+    }
+    const texto = escribirEquipos(equipos);
+    if (texto.length > 4000) { estadoEquipos.className = 'error'; estadoEquipos.textContent = 'Son demasiados equipos para el informe.'; return; }
+    pendientes.equipos = texto;
+    try { await guardarFicha(clave); await pintarInforme('Unidades agregadas a los equipos.'); } catch (x) { estadoEquipos.className = 'error'; estadoEquipos.textContent = `No se guardó. ${explicar(x)}`; }
+  }
   function pintarEstados() {
     if (pauta.esContrato) return;
     const d = datosDeFicha(ficha, pendientes);
     const equipos = leerEquipos(d.equipos);
     const sinEstado = () => equipos.filter((e) => !datosDeFicha(ficha, pendientes).estados[e.codigo]?.estado);
-    cajaEstados.replaceChildren(...(equipos.length ? [
+    const agregar = !fija && faltanUnidades().length ? el('div', { className: 'barra-revision' }, el('button', { type: 'button', onclick: traerUnidades }, 'Traer las unidades identificadas en terreno'), equipos.length ? null : estadoEquipos) : null;
+    cajaEstados.replaceChildren(...(agregar ? [agregar] : []), ...(equipos.length ? [
       ...equipos.map((e) => {
         const { estado = '', obs = '' } = d.estados[e.codigo] || {};
         const s = el('select', { disabled: fija, onchange: () => guardarEstados({ [e.codigo]: { estado: s.value } }) },
@@ -944,7 +1049,7 @@ async function pintarInforme(aviso = null) {
       el('ul', {}, ...informe.fuera.map((t) => el('li', {}, `${t.numero} ${t.nombre}: ${t.motivo}`)))) : null,
     el('h3', {}, 'Jornadas que reúne'),
     ...(informe.jornadas.length ? informe.jornadas.map((j) => el('div', { className: 'jornada' }, el('b', {}, fechaCorta(j.visita)), el('span', {}, j.quienes.map(nombreDe).join(', ')),
-      el('span', { className: 'suave' }, j.partidas.length ? `Tareas ${j.partidas.join(', ')}` : 'Sin fotos aprobadas'),
+      el('span', { className: 'suave' }, j.partidas.length ? `Tareas ${textoPartidas(j.partidas)}` : 'Sin fotos aprobadas'),
       ...j.notas.map((n) => el('p', { className: 'suave' }, `${nombreDe(n.por)} comenta: ${n.nota}`)))) : [el('p', { className: 'suave' }, 'Todavía no hay reportes ni fotos aprobadas.')]),
     informe.sinReporte.length ? el('p', { className: 'error' }, `Hay fotos sin su reporte enviado: ${informe.sinReporte.map((s) => `${nombreDe(s.por)}, ${fechaCorta(s.visita)}`).join('; ')}.`) : null,
     el('h3', {}, actual.contrato ? 'Datos del contrato' : 'Datos del requerimiento'),
@@ -1000,7 +1105,7 @@ async function bajarInforme(clave, boton, estado) {
     // Se vuelve a pedir: entre la vista previa y ahora alguien pudo rechazar una partida.
     await guardarFicha(clave).catch(() => {}); // si falla, igual va al Word lo que se ve en pantalla
     const [[registro, pauta], logo] = await Promise.all([pedirAvance(clave), leerLogo()]);
-    const informe = armarInforme(pauta.contenido.grupos, pauta.avance, registro.fotos, registro.eventos);
+    const informe = armarInforme(gruposDe(pauta), pauta.avance, registro.fotos, registro.eventos);
     if (!informe.partidas) { await pintarInforme('Ya no quedan partidas aprobadas.'); return; }
     const fotos = new Map();
     const cola = [...informe.fotos];
@@ -1123,11 +1228,15 @@ async function pintarAvance() {
   }
   if (!actual || actual.clave !== clave) return;
   avancePintado = clave;
-  const { grupos } = pauta.contenido;
+  const todosLosGrupos = gruposDe(pauta);
+  const unidades = unidadesDe(pauta.contenido, pauta.avance.unidades);
+  if (!unidades.some((u) => u.id === unidadVista)) unidadVista = '';
+  const grupos = unidadVista ? todosLosGrupos.filter((g) => g.unidad && g.unidad.id === unidadVista) : todosLosGrupos;
   const avance = (id) => avanceTarea(pauta.avance, id);
   const r = resumir(grupos, avance);
+  const general = unidadVista ? resumir(todosLosGrupos, avance) : r;
   const cuantos = { '': r.total + r.noAplica, 'por-revisar': r.porRevisar, rechazada: r.porCorregir, aprobada: r.aprobadas };
-  const conocidas = new Set(grupos.flatMap((g) => g.tareas.map((t) => t.id)));
+  const conocidas = new Set(todosLosGrupos.flatMap((g) => g.tareas.map((t) => t.id)));
   const sueltas = registro.fotos.filter((f) => !conocidas.has(f.tarea));
   const reportes = registro.eventos.filter((e) => e.tipo === 'reporte').reverse();
   const fila = (t, numero) => {
@@ -1141,10 +1250,28 @@ async function pintarAvance() {
       a.fotos < t.fotosMin && a.estado === 'realizada' ? el('div', { className: 'error' }, `Tiene ${a.fotos} de ${t.fotosMin} fotos pedidas`) : null,
       mosaico(todas), pauta.avance.entrega ? null : controles(t, a, todas));
   };
-  const secciones = grupos.map((g, i) => [g, i, g.tareas.map((t, k) => [t, `${i + 1}.${k + 1}`]).filter(([t]) => !filtro || revisionDe(avance(t.id)) === filtro)]).filter(([, , ts]) => ts.length);
+  const secciones = grupos.map((g) => [g, g.tareas.filter((t) => !filtro || revisionDe(avance(t.id)) === filtro)]).filter(([, ts]) => ts.length);
+  const selectorUnidad = unidades.length ? el('select', { onchange: () => { unidadVista = selectorUnidad.value; pintarAvance(); } }, el('option', { value: '' }, `Todas las unidades (${unidades.length})`),
+    ...unidades.map((u) => {
+      const x = resumir(todosLosGrupos.filter((g) => g.unidad && g.unidad.id === u.id), avance);
+      return el('option', { value: u.id }, `${u.codigo} · ${u.etiqueta} · ${x.realizadas} de ${x.total}${x.porRevisar ? ` · ${x.porRevisar} por revisar` : ''}`);
+    })) : null;
+  if (selectorUnidad) { selectorUnidad.value = unidadVista; selectorUnidad.setAttribute('aria-label', 'Unidad'); }
+  const vistas = new Set();
+  const cabezaUnidad = (u) => {
+    if (!u || vistas.has(u.id)) return [];
+    vistas.add(u.id);
+    const iguales = u.nombre && unidades.some((x) => x.id !== u.id && x.equipo === u.equipo && x.nombre.toLowerCase() === u.nombre.toLowerCase());
+    const error = el('span', { className: 'error' }, iguales ? 'Hay otra unidad con el mismo identificador.' : '');
+    const nombre = el('input', { className: 'nombre-unidad', maxLength: 80, value: u.nombre, placeholder: 'El técnico aún no la identifica', aria: `Identificador de la unidad ${u.codigo}`, disabled: Boolean(pauta.avance.entrega), onchange: async () => {
+      if (!nombre.value.trim()) { nombre.value = u.nombre; return; }
+      try { await enviarEvento({ tipo: 'unidad', unidad: u.id, nombre: nombre.value.trim() }); await pintarAvance(); } catch (x) { error.textContent = explicar(x); }
+    } });
+    return [el('div', { className: 'unidades' }, el('b', {}, `${u.codigo} · ${u.nombreEquipo}`), nombre, error)];
+  };
   panel.replaceChildren(...[
-    el('p', {}, el('b', {}, `${r.realizadas} de ${r.total} ítems realizados (${r.porcentaje} %)`),
-      ` · ${registro.fotos.length} fotos`, r.faltanFotos ? ` · ${r.faltanFotos} realizados con menos fotos de las pedidas` : ''),
+    el('p', {}, el('b', {}, `${general.realizadas} de ${general.total} ítems realizados (${general.porcentaje} %)`),
+      ` · ${registro.fotos.length} ${registro.fotos.length === 1 ? 'foto' : 'fotos'}`, general.faltanFotos ? ` · ${general.faltanFotos} realizados con menos fotos de las pedidas` : ''),
     pauta.avance.entrega ? el('p', { className: 'reporte' }, 'El informe ya se entregó: la revisión queda fija. Para cambiarla, reábrelo en «Preinforme».') : null,
     el('h3', {}, 'Reportes de cada jornada'),
     ...(reportes.length ? reportes.map((x) => {
@@ -1159,10 +1286,10 @@ async function pintarAvance() {
       const b = el('button', { type: 'button', textContent: `${nombre} (${cuantos[f]})`, onclick: () => { filtro = f; pintarAvance(); } });
       b.setAttribute('aria-pressed', String(f === filtro));
       return b;
-    }), el('span', { className: 'empuja' }), el('button', { type: 'button', textContent: 'Actualizar', onclick: () => { errorRevision = null; pintarAvance(); } })),
-    ...(secciones.length ? secciones.flatMap(([g, i, ts]) => [el('h3', {}, `${i + 1} ${g.nombre}`), ...ts.map(([t, n]) => fila(t, n))])
+    }), selectorUnidad, el('span', { className: 'empuja' }), el('button', { type: 'button', textContent: 'Actualizar', onclick: () => { errorRevision = null; pintarAvance(); } })),
+    ...(secciones.length ? secciones.flatMap(([g, ts]) => [...cabezaUnidad(g.unidad), el('h3', {}, `${g.numero} ${g.corto}`), ...ts.map((t) => fila(t, t.numero))])
       : [el('p', { className: 'vacio' }, 'No hay partidas en este estado.')]),
-    ...(sueltas.length && !filtro ? [el('h3', {}, 'Fotos sin ítem'), mosaico(sueltas)] : []),
+    ...(sueltas.length && !filtro && !unidadVista ? [el('h3', {}, 'Fotos sin ítem'), mosaico(sueltas)] : []),
   ].filter(Boolean));
 }
 

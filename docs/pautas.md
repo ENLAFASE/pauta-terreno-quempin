@@ -49,6 +49,16 @@ Entrar → elegir proyecto → elegir tarea → fotos → volver y repetir → e
 - **Un rechazo reabre la tarea** en el celular. «Ya la corregí» la devuelve a «Por revisar». Esa marca lleva en `vio` la revisión que el técnico tenía a la vista: una marca hecha sin señal, sin haber visto el rechazo, no lo tapa.
 - **Aprobar exige haber visto lo último.** Si llegó otra foto o cambió la marca, el servicio responde `cambio` y hay que mirar de nuevo.
 
+## Varias unidades de un mismo equipo (pedido de Enzo, 2026-12-30)
+
+- **La oficina pone la cantidad:** «Varias unidades iguales» pide el equipo («Marmita»), cuántas hay (2 a 100) y qué grupos se repiten. Los demás grupos se hacen una sola vez. La pauta se escribe una vez.
+- **El técnico identifica cada unidad** al abrirla por primera vez (ubicación, número del cliente, serie) y sin eso no ve sus tareas. Funciona sin señal. No deja repetir un identificador del mismo equipo. La oficina lo puede corregir en «Revisión y fotos», hasta entregar el informe.
+- **Cada unidad es independiente:** avance, fotos, revisión y sección propia en el Word. Las tareas se numeran con la unidad: `U3 1.2` (`A3`, `B1`… si hay más de un equipo).
+- **La unidad 1 conserva el id de la tarea** y las demás le agregan `-2`, `-3`… Así se pueden agregar unidades con el trabajo empezado. Se quitan siempre las últimas, y nunca una con fotos o avances.
+- **En un contrato** se identifican una vez: el nombre pasa a los demás ciclos. Si se corrige en un ciclo, los que ya tenían uno propio no cambian.
+- Se guarda como `equipos` en el contenido de la pauta y `equipo` en cada grupo; el identificador, como evento `unidad`. No hay cambios de esquema. Todo se despliega con `expandir()` en `app/pauta.js`: no recorrer `contenido.grupos` para contar avance.
+- **Orden de publicación:** primero el servicio y después la página. El servicio anterior rechaza el evento `unidad` y descarta la cantidad.
+
 ## Preinforme en Word (2026-12-28)
 
 - **Entra solo lo aprobado,** sin las fotos rechazadas. La pestaña «Preinforme» lista las partidas que quedan fuera y por qué. Los porcentajes se calculan sobre todas las partidas, salvo las aprobadas como «no aplica».

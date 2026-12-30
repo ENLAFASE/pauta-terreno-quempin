@@ -96,14 +96,25 @@ function armarJornadas(incluidas, fotos, eventos, numeros) {
   };
 }
 
+// Con varias unidades la lista es larga: «U1: 1.1, 1.2; U2: 1.1».
+export function textoPartidas(partidas) {
+  const porUnidad = new Map();
+  for (const x of partidas) {
+    const [n, u = ''] = x.split(' ').reverse();
+    porUnidad.set(u, [...(porUnidad.get(u) || []), n]);
+  }
+  return [...porUnidad].map(([u, ns]) => `${u ? `${u}: ` : ''}${ns.join(', ')}`).join('; ');
+}
+
+// «grupos» son los desplegados por expandir(): con número y, si corresponde, uno por unidad.
 export function armarInforme(grupos, avance, fotos, eventos = []) {
   const fuera = [];
   const lista = grupos.map((g, i) => {
-    const r = { numero: String(i + 1), nombre: g.nombre, aprobadas: 0, total: 0, tareas: [] };
+    const r = { numero: g.numero || String(i + 1), nombre: g.nombre, aprobadas: 0, total: 0, tareas: [] };
     for (const [k, t] of g.tareas.entries()) {
       const a = avanceTarea(avance, t.id);
       const revision = revisionDe(a);
-      const numero = `${i + 1}.${k + 1}`;
+      const numero = t.numero || `${i + 1}.${k + 1}`;
       const suyas = fotos.filter((f) => f.tarea === t.id && !f.rechazo);
       const aprobada = revision === 'aprobada';
       const noAplica = a.estado === 'no-aplica';
@@ -129,7 +140,7 @@ export function armarInforme(grupos, avance, fotos, eventos = []) {
   const aprobadas = lista.reduce((n, g) => n + g.aprobadas, 0);
   const partidas = lista.reduce((n, g) => n + g.tareas.length, 0);
   const incluidas = lista.flatMap((g) => g.tareas.flatMap((t) => t.pares.flat()));
-  const numeros = new Map(grupos.flatMap((g, i) => g.tareas.map((t, k) => [t.id, `${i + 1}.${k + 1}`])));
+  const numeros = new Map(grupos.flatMap((g, i) => g.tareas.map((t, k) => [t.id, t.numero || `${i + 1}.${k + 1}`])));
   return { grupos: lista, total, aprobadas, partidas, fotos: incluidas, fuera, ...armarJornadas(incluidas, fotos, eventos, numeros) };
 }
 
@@ -248,7 +259,7 @@ function cuerpo(informe, d, titulo, fotoXml) {
         fila([cab('FECHA', J[0]), cab('PERSONAL', J[1]), cab('TAREAS', J[2])], { titulo: true }),
         ...informe.jornadas.map((j) => fila([celda(p(fechaCorta(j.visita), { alinear: 'left' }), { ancho: J[0] }),
           celda(p(j.quienes.map((q) => (d.personas && d.personas[q]) || q).join(', '), { alinear: 'left' }), { ancho: J[1] }),
-          celda(p(j.partidas.join(', ') || '—', { alinear: 'left' }), { ancho: J[2] })], { entera: true })),
+          celda(p(textoPartidas(j.partidas) || '—', { alinear: 'left' }), { ancho: J[2] })], { entera: true })),
       ])] : []),
   ];
 

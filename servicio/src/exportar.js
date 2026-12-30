@@ -4,7 +4,7 @@
 import { respuesta } from './http.js';
 import { iguales, sha256 } from './cuentas.js';
 import { avances } from './pautas.js';
-import { resumir, avanceTarea, etapaDe } from '../../app/pauta.js';
+import { expandir, resumir, avanceTarea, etapaDe } from '../../app/pauta.js';
 
 export async function exportar(req, env) {
   if (!env.EXPORT_TOKEN || env.EXPORT_TOKEN.length < 32) return respuesta({ error: 'sin-conexion' }, 503);
@@ -35,7 +35,7 @@ export async function exportar(req, env) {
 
   const proyectos = pautas.results.map((p) => {
     const a = avance(p.clave);
-    const r = resumir(JSON.parse(p.publicado).grupos, (id) => avanceTarea(a, id));
+    const r = resumir(expandir(JSON.parse(p.publicado)), (id) => avanceTarea(a, id));
     const factura = p.factura || '';
     return {
       clave: p.clave,

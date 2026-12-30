@@ -4,7 +4,7 @@
 
 import { API } from './config.js';
 import { fotos as colaFotos, eventos as colaEventos, datos } from './cola.js';
-import { avanceTarea, resumir, revisionDe, buscar, coincide, fechaCorta } from './pauta.js';
+import { avanceTarea, expandir, unidadesDe, resumir, revisionDe, buscar, coincide, fechaCorta } from './pauta.js';
 import {
   isoLocal, codificarRegistro, medidasReducidas, nuevoId, nuevoIdDispositivo,
   decidirTrasSubida, textoPendientes,
@@ -40,6 +40,8 @@ let proyectos = null; // { t, proyectos }: la última copia que entregó el serv
 let lugar = { pantalla: 'proyectos' }; // proyecto y tarea que están en pantalla
 
 // ---------- Pantallas ----------
+
+let renombrando = false; // el técnico está cambiando el identificador de la unidad en pantalla
 
 const PANTALLAS = ['ingreso', 'clave', 'proyectos', 'proyecto', 'tarea', 'reporte', 'telefono'];
 const fuera = () => !$('pantalla-ingreso').hidden || !$('pantalla-clave').hidden;
@@ -224,6 +226,22 @@ function avanceDe(p, { fotos, eventos }) {
   return (id) => avanceTarea(p.avance, id, f, e);
 }
 
+// Los identificadores de las unidades, con los que este teléfono aún no sube.
+function nombresDe(p, { eventos }) {
+  const nombres = { ...p.avance.unidades };
+  for (const x of eventos) if (x.evento.tipo === 'unidad' && x.evento.clave === p.clave && x.estado !== 'rechazada') nombres[x.evento.unidad] = { nombre: x.evento.nombre };
+  return nombres;
+}
+const gruposDe = (p, cola) => expandir(p, nombresDe(p, cola));
+// La unidad a la que pertenece una tarea, o undefined.
+const unidadDe = (p, tarea) => expandir(p).find((g) => g.unidad && g.tareas.some((t) => t.id === tarea))?.unidad;
+// De una tarea se vuelve a su unidad; si no es de una unidad, a la pauta.
+function antesDe({ clave, tarea }) {
+  const p = tarea && proyectoDe(clave);
+  const u = p && unidadDe(p, tarea);
+  return enlace(clave, u ? `/u/${u.id}` : '');
+}
+
 async function refrescarProyectos(avisarError) {
   if (!sesionVigente()) return;
   try {
@@ -243,10 +261,11 @@ $('actualizar').addEventListener('click', () => refrescarProyectos(true));
 $('buscar').addEventListener('input', () => pintar());
 
 function leerRuta() {
-  const [, p, resto, id] = /^#\/p\/([^/]+)(?:\/(t|suelta|reporte)(?:\/([^/]+))?)?$/.exec(location.hash) || [];
+  const [, p, resto, id] = /^#\/p\/([^/]+)(?:\/(t|u|suelta|reporte)(?:\/([^/]+))?)?$/.exec(location.hash) || [];
   if (p) {
     const clave = decodeURIComponent(p);
     if (resto === 'reporte') return { pantalla: 'reporte', clave };
+    if (resto === 'u' && id) return { pantalla: 'proyecto', clave, unidad: id };
     if (resto === 'suelta' || resto === 't') return { pantalla: 'tarea', clave, tarea: id || null };
     return { pantalla: 'proyecto', clave };
   }
@@ -267,21 +286,25 @@ function abrirRuta() {
   if (lugar.clave !== anterior.clave) { registro = null; $('buscar-tarea').value = ''; }
   tarjetas.clear();
   $('tarea-galeria').replaceChildren();
+  renombrando = false;
+  $('unidad-nombre').value = '';
+  $('unidad-error').textContent = '';
   $('rep-nota').value = '';
   $('rep-cuerpo').hidden = false;
   $('rep-listo').hidden = true;
   const aPauta = lugar.pantalla === 'tarea' || lugar.pantalla === 'reporte';
-  $('atras').href = aPauta ? enlace(lugar.clave) : '#/';
-  $('atras').textContent = aPauta ? 'Volver a la pauta' : 'Volver a los proyectos';
+  $('atras').href = aPauta || lugar.unidad ? antesDe(lugar) : '#/';
+  $('atras').textContent = $('atras').hash.includes('/u/') ? 'Volver a la unidad' : aPauta || lugar.unidad ? 'Volver a la pauta' : 'Volver a los proyectos';
   mostrar(lugar.pantalla);
   scrollTo(0, 0);
   const pintado = pintar();
-  // De vuelta en la pauta, la lista queda en la tarea que se acaba de reportar.
-  if (lugar.pantalla === 'proyecto' && anterior.clave === lugar.clave && anterior.tarea) {
+  // De vuelta en la pauta, la lista queda en la tarea o la unidad que se acaba de ver.
+  const vista = anterior.tarea || (!lugar.unidad && anterior.unidad);
+  if (lugar.pantalla === 'proyecto' && anterior.clave === lugar.clave && vista) {
     pintado.then(() => {
-      const item = $(`t-${anterior.tarea}`);
+      const item = $(`t-${vista}`);
       if (!item) return;
-      lugar.vista = anterior.tarea; // sigue destacada aunque la lista se vuelva a pintar
+      lugar.vista = vista; // sigue destacada aunque la lista se vuelva a pintar
       item.classList.add('vista');
       item.scrollIntoView({ block: 'center' });
     });
@@ -302,7 +325,7 @@ function volverA(destino) {
   camino.pop();
   location.replace(destino);
 }
-for (const id of ['atras', 'tarea-volver', 'rep-seguir']) {
+for (const id of ['atras', 'tarea-volver', 'rep-seguir', 'ir-unidades']) {
   $(id).addEventListener('click', (e) => { e.preventDefault(); volverA($(id).getAttribute('href')); });
 }
 $('buscar-tarea').addEventListener('input', () => pintar());
@@ -338,11 +361,33 @@ async function marcar(estado, motivo) {
 
 // Marcar termina la tarea: un solo toque la cierra y devuelve a la pauta.
 $('marcar-realizada').addEventListener('click', async () => {
-  const pauta = enlace(lugar.clave);
+  const pauta = antesDe(lugar);
   $('marcar-realizada').disabled = true;
   await marcar('realizada').finally(() => { $('marcar-realizada').disabled = false; });
   avisar('Tarea realizada ✓');
   volverA(pauta);
+});
+$('unidad-cambiar').addEventListener('click', async () => {
+  const p = proyectoDe(lugar.clave);
+  $('unidad-nombre').value = (nombresDe(p, await mios())[lugar.unidad] || {}).nombre || '';
+  renombrando = true;
+  await pintar();
+  $('unidad-nombre').focus();
+});
+$('f-unidad').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const p = proyectoDe(lugar.clave);
+  const nombre = $('unidad-nombre').value.trim().replace(/\s+/g, ' ');
+  if (!p || !nombre) return;
+  const unidades = unidadesDe(p, nombresDe(p, await mios()));
+  const esta = unidades.find((u) => u.id === lugar.unidad);
+  const otra = esta && unidades.find((u) => u.equipo === esta.equipo && u.id !== esta.id && u.nombre.toLowerCase() === nombre.toLowerCase());
+  if (otra) { $('unidad-error').textContent = `La unidad ${otra.n} ya se llama así. Usa otro para distinguirlas.`; return; }
+  $('unidad-error').textContent = '';
+  $('unidad-nombre').blur();
+  renombrando = false;
+  if (esta && esta.nombre !== nombre) await agregarEvento({ tipo: 'unidad', unidad: lugar.unidad, nombre });
+  else await pintar();
 });
 $('quitar-marca').addEventListener('click', () => marcar('pendiente'));
 $('marcar-noaplica').addEventListener('click', () => {
@@ -354,7 +399,7 @@ $('f-motivo').addEventListener('submit', (e) => {
   const motivo = $('motivo').value.trim();
   if (!motivo) return;
   $('d-motivo').close();
-  const pauta = enlace(lugar.clave);
+  const pauta = antesDe(lugar);
   marcar('no-aplica', motivo).then(() => { avisar('Marcada como «no aplica».'); volverA(pauta); });
 });
 $('motivo-cancelar').addEventListener('click', () => $('d-motivo').close());
@@ -635,6 +680,13 @@ async function eliminarFoto(f) {
 async function eventoSubido({ evento: e }) {
   const conocidas = () => [...subidas.values(), ...(registro && lugar.clave === e.clave ? registro.fotos : [])];
   if (e.tipo === 'foto') { anotarCambio(e); return; }
+  if (e.tipo === 'unidad') {
+    const p = proyectoDe(e.clave);
+    if (!p) return;
+    p.avance.unidades = { ...p.avance.unidades, [e.unidad]: { nombre: e.nombre, por: sesion.persona.iniciales } };
+    await datos.escribir('proyectos', proyectos);
+    return;
+  }
   if (e.tipo === 'reporte') {
     // Cada técnico reporta lo suyo: solo quedan enviadas sus propias fotos.
     for (const f of conocidas()) if (f.autor === sesion.persona.iniciales && f.visita === e.visita && (!f.clave || f.clave === e.clave)) f.enviada = true;
@@ -786,7 +838,7 @@ function pintarProyectos(cola) {
   const orden = (p) => (recientes.includes(p.clave) ? recientes.indexOf(p.clave) : recientes.length);
   const vistos = buscar(proyectos.proyectos, $('buscar').value).sort((x, y) => orden(x) - orden(y));
   caja.replaceChildren(...vistos.map((p) => {
-    const r = resumir(p.grupos, avanceDe(p, cola));
+    const r = resumir(gruposDe(p, cola), avanceDe(p, cola));
     return el('a', { className: 'tarjeta', href: enlace(p.clave) },
       el('b', {}, p.titulo),
       p.ciclo ? el('b', { className: 'ciclo' }, p.ciclo) : null,
@@ -818,17 +870,37 @@ function pintarProyecto(cola) {
   const p = proyectoDe(lugar.clave);
   if (!p) { if (proyectos) sinProyecto(); return; }
   const avance = avanceDe(p, cola);
-  const r = resumir(p.grupos, avance);
-  $('proy-titulo').textContent = p.titulo;
-  $('proy-ciclo').textContent = p.ciclo || '';
-  $('proy-ciclo').hidden = !p.ciclo;
+  const unidad = lugar.unidad && unidadesDe(p, nombresDe(p, cola)).find((u) => u.id === lugar.unidad);
+  if (lugar.unidad && !unidad) { avisar('Esa unidad cambió en la oficina.'); location.hash = enlace(p.clave); return; }
+  const todos = gruposDe(p, cola);
+  const grupos = unidad ? todos.filter((g) => g.unidad && g.unidad.id === unidad.id) : todos;
+  const r = resumir(grupos, avance);
+  $('proy-titulo').textContent = !unidad ? p.titulo : unidad.nombre ? `${unidad.nombreEquipo} ${unidad.nombre}` : `${unidad.nombreEquipo}, unidad ${unidad.n}`;
+  const sobre = unidad ? `${unidad.codigo} · ${nombreCompleto(p)}` : p.ciclo || '';
+  $('proy-ciclo').textContent = sobre;
+  $('proy-ciclo').hidden = !sobre;
   $('proy-lugar').textContent = [p.lugar, p.req && `N° ${p.req}`].filter(Boolean).join(' · ');
+  // Primero se identifica la unidad: sin eso no se sabe de cuál son las fotos.
+  const identificar = Boolean(unidad) && (!unidad.nombre || renombrando);
+  $('f-unidad').hidden = !identificar;
+  $('unidad-cambiar').hidden = !unidad || identificar;
+  $('grupos').hidden = identificar;
+  $('proy-guia').hidden = identificar;
+  $('ir-suelta').hidden = Boolean(unidad);
+  $('ir-reporte').hidden = Boolean(unidad);
+  $('ir-unidades').hidden = !unidad;
+  $('ir-unidades').href = enlace(p.clave);
   $('proy-barra').style.width = `${r.porcentaje}%`;
   $('proy-texto').textContent = `${r.realizadas} de ${r.total} tareas realizadas`;
   $('ir-reporte').href = enlace(p.clave, '/reporte');
   $('ir-suelta').href = enlace(p.clave, '/suelta');
   const texto = $('buscar-tarea').value;
-  $('buscar-tarea').hidden = p.grupos.reduce((n, g) => n + g.tareas.length, 0) <= 8;
+  const conUnidades = !unidad && todos.some((g) => g.unidad);
+  $('proy-guia').textContent = conUnidades ? 'Toca la unidad o la tarea que quieres reportar.' : 'Toca la tarea que quieres reportar.';
+  const filas = conUnidades ? unidadesDe(p).length + todos.filter((g) => !g.unidad).reduce((n, g) => n + g.tareas.length, 0) : grupos.reduce((n, g) => n + g.tareas.length, 0);
+  $('buscar-tarea').hidden = identificar || filas <= 8;
+  $('buscar-tarea').placeholder = conUnidades ? 'Buscar una unidad' : 'Buscar una tarea';
+  $('buscar-tarea').setAttribute('aria-label', $('buscar-tarea').placeholder);
   $('proy-corregir').hidden = !r.porCorregir;
   $('proy-corregir').textContent = `La oficina pide corregir ${cuantas(r.porCorregir, 'tarea', 'tareas')}. Toca para verla${r.porCorregir === 1 ? '' : 's'}.`;
   const item = (t, numero) => {
@@ -842,9 +914,28 @@ function pintarProyecto(cola) {
         el('small', { className: revision === 'rechazada' || (a.estado === 'realizada' && faltan > 0) ? 'falta' : '' }, revision === 'rechazada' ? `Por corregir: ${a.revision.comentario}` : a.estado === 'no-aplica' ? `No aplica: ${a.motivo}`
           : [t.cantidad, faltan > 0 ? `${a.fotos} de ${cuantas(t.fotosMin, 'foto', 'fotos')}` : cuantas(a.fotos, 'foto', 'fotos'), enCurso && 'sin terminar', a.rechazadas && cuantas(a.rechazadas, 'foto rechazada', 'fotos rechazadas'), revision === 'aprobada' && 'aprobada'].filter(Boolean).join(' · '))));
   };
-  const secciones = p.grupos.map((g, i) => [g, i, g.tareas.map((t, k) => [t, `${i + 1}.${k + 1}`]).filter(([t, n]) => coincide(texto, `${n} ${t.nombre} ${g.nombre}`))])
-    .filter(([, , tareas]) => tareas.length)
-    .map(([g, i, tareas]) => el('section', {}, el('h2', {}, `${i + 1} ${g.nombre}`), ...tareas.map(([t, n]) => item(t, n))));
+  // En la pauta, cada unidad es una fila; sus tareas están adentro.
+  const filaUnidad = (u) => {
+    const x = resumir(todos.filter((g) => g.unidad && g.unidad.id === u.id), avance);
+    const estado = x.porCorregir ? 'rechazada' : x.realizadas === x.total ? 'realizada' : 'pendiente';
+    const enCurso = estado === 'pendiente' && x.realizadas + x.fotos + x.noAplica > 0;
+    return el('a', { id: `t-${u.id}`, className: `item ${estado}${enCurso ? ' en-curso' : ''}${lugar.vista === u.id ? ' vista' : ''}`, href: enlace(p.clave, `/u/${u.id}`) },
+      el('span', { className: 'marca-item', ariaLabel: { rechazada: 'Por corregir', realizada: 'Realizada', pendiente: enCurso ? 'En curso' : 'Pendiente' }[estado], role: 'img' }, { rechazada: '!', realizada: '✓', pendiente: enCurso ? '…' : '' }[estado]),
+      el('span', { className: 'cuerpo' }, el('b', {}, u.nombre || `Unidad ${u.n}`),
+        el('small', { className: x.porCorregir ? 'falta' : '' }, [!u.nombre && 'Falta identificarla', x.porCorregir && `${cuantas(x.porCorregir, 'tarea', 'tareas')} por corregir`, `${x.realizadas} de ${x.total} tareas`, x.fotos && cuantas(x.fotos, 'foto', 'fotos')].filter(Boolean).join(' · '))));
+  };
+  const vistos = new Set();
+  const secciones = grupos.flatMap((g) => {
+    if (g.unidad && !unidad) {
+      if (vistos.has(g.unidad.equipo)) return [];
+      vistos.add(g.unidad.equipo);
+      const suyas = unidadesDe(p, nombresDe(p, cola)).filter((u) => u.equipo === g.unidad.equipo);
+      const visibles = suyas.filter((u) => coincide(texto, `${u.codigo} ${u.nombreEquipo} ${u.nombre || `unidad ${u.n}`}`));
+      return visibles.length ? [el('section', {}, el('h2', {}, `${g.unidad.nombreEquipo} · ${suyas.length} unidades`), ...visibles.map(filaUnidad))] : [];
+    }
+    const tareas = g.tareas.map((t) => [t, t.numero.split(' ').at(-1)]).filter(([t, n]) => coincide(texto, `${n} ${t.nombre} ${g.nombre}`));
+    return tareas.length ? [el('section', {}, el('h2', {}, `${g.numero.split(' ').at(-1)} ${g.corto}`), ...tareas.map(([t, n]) => item(t, n)))] : [];
+  });
   $('grupos').replaceChildren(...(secciones.length ? secciones : [el('p', { className: 'vacia' }, 'Ninguna tarea coincide con la búsqueda.')]));
 }
 
@@ -853,10 +944,10 @@ $('proy-corregir').addEventListener('click', () => {
   pintar().then(() => document.querySelector('.item.rechazada')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
 });
 
-function buscarTarea(p, id) {
-  for (const [i, g] of p.grupos.entries()) {
-    const k = g.tareas.findIndex((t) => t.id === id);
-    if (k >= 0) return { tarea: g.tareas[k], numero: `${i + 1}.${k + 1}`, grupo: g.nombre };
+function buscarTarea(grupos, id) {
+  for (const g of grupos) {
+    const tarea = g.tareas.find((t) => t.id === id);
+    if (tarea) return { tarea, numero: tarea.numero, grupo: g.nombre };
   }
   return null;
 }
@@ -864,7 +955,7 @@ function buscarTarea(p, id) {
 function pintarTarea(cola) {
   const p = proyectoDe(lugar.clave);
   if (!p) { if (proyectos) sinProyecto(); return; }
-  const x = lugar.tarea && buscarTarea(p, lugar.tarea);
+  const x = lugar.tarea && buscarTarea(gruposDe(p, cola), lugar.tarea);
   if (lugar.tarea && !x) { avisar('Esa tarea cambió en la oficina.'); location.hash = enlace(p.clave); return; }
   $('tarea-numero').textContent = x ? `${x.numero} · ${x.grupo}` : nombreCompleto(p);
   $('tarea-nombre').textContent = x ? x.tarea.nombre : 'Foto que no es de ninguna tarea';
@@ -895,7 +986,8 @@ function pintarTarea(cola) {
   $('tarea-fotos').textContent = cuenta;
   $('marcar-realizada').hidden = marcada;
   $('tarea-volver').className = marcada ? 'boton' : 'boton secundario';
-  $('tarea-volver').href = enlace(p.clave);
+  $('tarea-volver').href = antesDe(lugar);
+  $('tarea-volver').textContent = $('atras').textContent;
   pintarTarjetas(fotos.map((f) => ({ ...f, fija: f.enviada || aprobada })));
   const guardadas = p.avance.tareas[lugar.tarea] ? p.avance.tareas[lugar.tarea].fotos : 0;
   const ocultas = registro ? 0 : guardadas - fotos.filter((f) => !f.enCola).length;
@@ -1004,7 +1096,7 @@ function pintarReporteListo({ fotos, eventos }) {
   }
   const espera = reportes.length > 0;
   const p = proyectoDe(lugar.clave);
-  const r = p && resumir(p.grupos, avanceDe(p, { fotos, eventos }));
+  const r = p && resumir(gruposDe(p, { eventos }), avanceDe(p, { fotos, eventos }));
   const quedan = r ? r.total - r.realizadas : 0;
   $('rep-sigue').textContent = !r ? '' : quedan ? `${quedan === 1 ? 'Queda 1 tarea' : `Quedan ${quedan} tareas`} por hacer. El trabajo sigue abierto: en la próxima jornada continúas donde quedó y envías otro reporte.`
     : 'Todas las tareas están realizadas. La oficina las revisa y prepara el informe.';
@@ -1032,13 +1124,14 @@ function pintarReporte(cola) {
   const deOtros = new Map(); // otros técnicos en la misma jornada: cada uno envía su propio reporte
   for (const f of todas) if (!f.mia && f.visita === elegido) deOtros.set(f.autor, (deOtros.get(f.autor) || 0) + 1);
   const avance = avanceDe(p, cola);
-  const conocidas = new Set(p.grupos.flatMap((g) => g.tareas.map((t) => t.id)));
+  const grupos = gruposDe(p, cola);
+  const conocidas = new Set(grupos.flatMap((g) => g.tareas.map((t) => t.id)));
   const conFotos = [];
   const faltan = [];
-  for (const [i, g] of p.grupos.entries()) {
-    for (const [k, t] of g.tareas.entries()) {
+  for (const g of grupos) {
+    for (const t of g.tareas) {
       const a = avance(t.id);
-      const nombre = `${i + 1}.${k + 1} ${t.nombre}`;
+      const nombre = `${t.numero} ${t.nombre}${g.unidad ? ` (${g.unidad.etiqueta})` : ''}`;
       const suyas = deEseDia.filter((f) => f.tarea === t.id);
       if (suyas.length) {
         conFotos.push(el('section', { className: 'rep-item' }, el('a', { href: enlace(p.clave, `/t/${t.id}`) }, nombre),
@@ -1087,7 +1180,7 @@ function pintarTelefono(cola) {
     return el('li', {}, el('img', { src: f.miniatura, alt: '' }), detalle);
   });
   for (const e of cola.eventos) {
-    const que = e.evento.tipo === 'reporte' ? `Reporte del ${fechaCorta(e.evento.visita)}` : { foto: 'Cambio en una foto', borrar: 'Foto eliminada' }[e.evento.tipo] || 'Avance de una tarea';
+    const que = e.evento.tipo === 'reporte' ? `Reporte del ${fechaCorta(e.evento.visita)}` : { foto: 'Cambio en una foto', borrar: 'Foto eliminada', unidad: 'Identificador de una unidad' }[e.evento.tipo] || 'Avance de una tarea';
     filas.push(el('li', { className: 'sin-foto' }, el('div', { className: 'detalle' }, el('b', {}, que),
       el('span', { className: e.estado === 'rechazada' ? 'rechazada' : '' }, e.estado === 'rechazada' ? `No se pudo subir (${e.error}). Avisa al ingeniero.` : nombreProyecto(e.evento.clave)))));
   }

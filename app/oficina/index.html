@@ -91,8 +91,10 @@
         <div class="herramientas">
           <button id="p-grupo" type="button">Agregar grupo</button>
           <button id="p-pegar" type="button">Pegar una lista</button>
+          <button id="p-unidades" type="button">Varias unidades iguales</button>
           <button id="p-copiar" type="button">Usar plantilla o copiar otra pauta</button>
         </div>
+        <div id="equipos"></div>
         <div id="grupos"></div>
         <p id="sin-grupos" class="vacio">Esta pauta está vacía. Pega la lista de partidas, usa una plantilla o agrega un grupo.</p>
       </div>
@@ -141,6 +143,21 @@
       <p id="y-cuenta" class="suave" role="status"></p>
       <p id="m-ciclo" class="error" role="alert"></p>
       <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="y-borrador">Guardar como borrador</button><button id="y-publicar" class="principal">Crear y publicar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="d-unidades">
+    <form id="f-unidades">
+      <h2>Varias unidades de un mismo equipo</h2>
+      <p class="suave">La pauta se escribe una vez y se repite en cada unidad. El técnico identifica cada una en su celular: por ubicación, número del cliente o serie.</p>
+      <div class="dos">
+        <label>Equipo <input id="u-nombre" maxlength="80" placeholder="Marmita" required></label>
+        <label>Cantidad de unidades <input id="u-cantidad" type="number" min="2" max="100" required></label>
+      </div>
+      <fieldset><legend>Grupos que se repiten en cada unidad</legend><div id="u-grupos"></div></fieldset>
+      <p id="u-cuenta" class="suave" role="status"></p>
+      <p id="u-error" class="error" role="alert"></p>
+      <div class="acciones"><button id="u-quitar" type="button">Quitar las unidades</button><span class="empuja"></span><button type="button" data-cerrar>Cancelar</button><button class="principal">Aplicar</button></div>
     </form>
   </dialog>
 
