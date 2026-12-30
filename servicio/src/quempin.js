@@ -9,11 +9,11 @@ import { leerPublicado } from './graph.js';
 
 // Datos del requerimiento, con su largo máximo. Los ciclos de un contrato los heredan.
 export const CAMPOS_FICHA = {
-  tipo: 120, alcance: 4000, licitacion: 60, referencia: 300, cliente: 200, rut: 20, direccion: 300, contacto: 200,
+  tipo: 120, alcance: 4000, licitacion: 60, referencia: 300, cliente: 200, rut: 20, direccion: 300, contacto: 300,
   equipos: 4000, // uno por línea: «M1 = Marmita 1». El código identifica al equipo en todos los ciclos
 };
 // Datos de cada informe: nunca se heredan. «factura» es control interno y no va en el Word.
-export const CAMPOS_INFORME = { numero: 40, rev: 10, fecha: 10, autor: 40, observaciones: 8000, factura: 60, mantenimiento: 60, estados: null };
+export const CAMPOS_INFORME = { numero: 60, rev: 10, fecha: 10, autor: 40, observaciones: 8000, factura: 60, mantenimiento: 60, estados: null };
 const CON_PARRAFOS = ['alcance', 'observaciones', 'equipos'];
 const ESTADOS_EQUIPO = ['', 'operativo', 'inconveniente', 'no-incluido'];
 
