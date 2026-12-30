@@ -75,6 +75,8 @@ fieldset { border: 1px solid var(--borde); border-radius: 8px; margin: 0 0 12px;
 .jornada { display: grid; grid-template-columns: 110px 1fr 1fr; gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--borde); } .jornada p { grid-column: 2 / -1; margin: 0; white-space: pre-wrap; }
 @media (max-width: 760px) { .programa .grupo-cabeza { grid-template-columns: 36px 1fr; } .programa .grupo-cabeza > * { grid-column: 2; } .programa .grupo-cabeza > .numero { grid-column: 1; } .programa .tarea { grid-template-columns: 36px 1fr 1fr; } .programa .tarea > select { grid-column: 2 / -1; } .dos, .jornada { grid-template-columns: 1fr; } .jornada p { grid-column: 1; } }
 .equipo { display: grid; grid-template-columns: 56px 1.4fr 230px 1.6fr; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--borde); } .equipo select, .equipo input { margin: 0; } @media (max-width: 760px) { .equipo { grid-template-columns: 56px 1fr; } .equipo select, .equipo input { grid-column: 1 / -1; } }
+/* Quién ve hoy esta pauta en el celular, y qué falta para que la vean */
+.donde { margin: 0 0 12px; padding: 10px 14px; border-left: 4px solid var(--naranjo-texto); background: var(--superficie); border-radius: 0 8px 8px 0; }
 /* Elegir un proyecto en ejecución al crear la pauta */
 .elegir { list-style: none; margin: 8px 0; padding: 0; max-height: 46vh; overflow-y: auto; border: 1px solid var(--borde); border-radius: 8px; }
 .elegir li + li { border-top: 1px solid var(--borde); } .elegir .vacio { border-radius: 8px; padding: 20px; }

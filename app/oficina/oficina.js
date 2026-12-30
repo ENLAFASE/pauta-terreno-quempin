@@ -274,7 +274,7 @@ function pintarLista(error) {
       const n = pautas.filter((x) => x.contrato && x.contrato.clave === p.clave).length;
       return el('tr', { className: 'fila-contrato' }, el('td', { className: 'num' }, p.req || '—'),
         el('td', {}, el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, p.titulo), el('small', {}, p.lugar)),
-        el('td', {}, chapaEtapa(p, r)), el('td', { colSpan: 4, className: 'suave' }, n ? `${n} ${n === 1 ? 'ciclo' : 'ciclos'}` : 'Sin ciclos todavía'));
+        el('td', {}, chapaEtapa(p, r)), el('td', { colSpan: 4, className: 'suave' }, n ? `${n} ${n === 1 ? 'ciclo' : 'ciclos'}` : 'Sin ciclos: los técnicos aún no lo ven'));
     }
     return el('tr', { className: p.contrato ? 'fila-ciclo' : '' },
       el('td', { className: 'num' }, p.contrato ? '' : p.req || '—'),
@@ -456,10 +456,25 @@ function pintarBarra(texto) {
   $('p-publicar').disabled = ocupado || (!cambios && !actual.sinPublicar && actual.estado === 'publicada');
   $('p-publicar').textContent = actual.publicada ? 'Publicar cambios' : 'Publicar';
   $('p-publicar').hidden = actual.estado === 'cerrada' || actual.esContrato;
+  $('p-ciclo').hidden = actual.estado === 'cerrada' || !actual.esContrato;
+  $('p-ciclo').disabled = ocupado;
+  $('p-donde').textContent = dondeSeVe();
+  $('p-donde').hidden = !$('p-donde').textContent;
   $('p-cerrar').hidden = entregada || (!actual.publicada && !(actual.esContrato && actual.ciclos.length));
   $('p-cerrar').disabled = ocupado;
   const que = actual.esContrato ? 'contrato' : actual.contrato ? 'ciclo' : 'proyecto';
   $('p-cerrar').textContent = `${actual.estado === 'cerrada' ? 'Reabrir' : 'Cerrar'} ${que}`;
+}
+
+// Un contrato no se publica: al celular van sus ciclos. Sin decirlo, parecía que el proyecto se perdía (Enzo, 2026-12-30).
+function dondeSeVe() {
+  if (actual.estado === 'cerrada') return '';
+  if (!actual.esContrato) return actual.estado === 'borrador' ? 'Los técnicos todavía no ven esta pauta en el celular: falta publicarla.' : '';
+  const visibles = actual.ciclos.filter((c) => c.estado === 'publicada').map((c) => c.titulo);
+  if (visibles.length) return `Los técnicos ven en el celular: ${visibles.join(', ')}.`;
+  if (actual.ciclos.some((c) => c.estado === 'borrador')) return 'Los técnicos todavía no ven este contrato: su ciclo está en borrador. Ábrelo en «Ciclos e informes» y publícalo.';
+  if (actual.ciclos.length) return 'Los técnicos no ven este contrato ahora: no tiene ciclos en terreno. Crea el siguiente con «Crear ciclo».';
+  return 'Los técnicos todavía no ven este contrato. Arma el programa y después presiona «Crear ciclo»: al celular llega cada ciclo publicado.';
 }
 
 function cambio() {
@@ -610,6 +625,10 @@ async function cambiarEstado(que) {
 }
 $('p-guardar').addEventListener('click', () => accion(guardar, 'Guardado'));
 $('p-publicar').addEventListener('click', () => accion(async () => { await guardar(); await cambiarEstado('publicar'); }, 'Publicada: ya se ve en los celulares'));
+$('p-ciclo').addEventListener('click', async () => {
+  if (cambios) await accion(guardar, 'Guardado');
+  if (!cambios) abrirCicloNuevo(); // si no se pudo guardar, el error ya está a la vista
+});
 $('p-modalidad').addEventListener('click', () => accion(async () => {
   await guardar();
   abrirPauta((await pedir('POST', `/api/pautas/${encodeURIComponent(actual.clave)}/modalidad`, { contrato: !actual.esContrato })).pauta);
@@ -1072,7 +1091,8 @@ function proponerCiclo() {
 const elegidasCiclo = () => [...document.querySelectorAll('#y-tareas input:checked:not(.del-grupo)')].map((c) => c.value);
 function contarCiclo() {
   const n = elegidasCiclo().length;
-  $('y-cuenta').textContent = n ? `${n} ${n === 1 ? 'tarea entra' : 'tareas entran'} en este ciclo.` : 'Sin tareas del programa: podrás agregarlas en la pauta del ciclo, por ejemplo para una visita correctiva.';
+  $('y-publicar').disabled = !n; // sin tareas no hay nada que mostrar en el celular
+  $('y-cuenta').textContent = n ? `${n} ${n === 1 ? 'tarea entra' : 'tareas entran'} en este ciclo.` : 'Sin tareas del programa: guárdalo como borrador y agrégalas en su pauta, por ejemplo para una visita correctiva.';
 }
 $('y-mes').addEventListener('change', proponerCiclo);
 $('f-ciclo').addEventListener('submit', async (e) => {
@@ -1081,6 +1101,8 @@ $('f-ciclo').addEventListener('submit', async (e) => {
   boton.disabled = true;
   try {
     const { pauta } = await pedir('POST', `/api/pautas/${encodeURIComponent(actual.clave)}/ciclos`, { nombre: $('y-nombre').value, mes: $('y-mes').value, tareas: elegidasCiclo() });
+    // Si no se pudo publicar, el ciclo ya existe: se abre en borrador y ahí se ve qué falta.
+    if (boton === $('y-publicar')) await pedir('POST', `/api/pautas/${encodeURIComponent(pauta.clave)}/publicar`, { version: pauta.version }).catch(() => {});
     $('d-ciclo').close();
     location.hash = `#/p/${encodeURIComponent(pauta.clave)}`;
   } catch (x) { $('m-ciclo').textContent = explicar(x); } finally { boton.disabled = false; }

@@ -18,8 +18,8 @@
 
 ## Contratos
 
-- **Programa:** grupos (equipos o recintos) y tareas, cada uno con su periodicidad. Una tarea puede tener una distinta a la de su grupo. No se publica a los celulares.
-- **Nuevo ciclo:** se elige el mes y vienen marcadas las tareas que tocan, según el último ciclo en que se hicieron. El ingeniero ajusta el alcance. Una visita correctiva es un ciclo sin tareas del programa; se le agregan en su pauta.
+- **Programa:** grupos (equipos o recintos) y tareas, cada uno con su periodicidad. Una tarea puede tener una distinta a la de su grupo. No se publica a los celulares: ahí llegan los ciclos publicados. La oficina lo dice bajo el título y ofrece «Crear ciclo» en el lugar de «Publicar».
+- **Nuevo ciclo:** se elige el mes y vienen marcadas las tareas que tocan, según el último ciclo en que se hicieron. El ingeniero ajusta el alcance y elige «Crear y publicar» o «Guardar como borrador». Una visita correctiva es un ciclo sin tareas del programa; se le agregan en su pauta.
 - Lo que quedó sin hacer en un ciclo ya cerrado vuelve a tocar en el siguiente.
 - Cambiar el programa no cambia los ciclos ya creados.
 - El ciclo hereda los datos del contrato (cliente, tipo de informe, alcance). El N° Doc., la fecha, las observaciones y la factura son suyos.

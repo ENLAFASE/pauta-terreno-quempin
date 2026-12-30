@@ -72,7 +72,9 @@
         <button id="p-cerrar" type="button"></button>
         <button id="p-guardar" type="button">Guardar borrador</button>
         <button id="p-publicar" class="principal" type="button">Publicar</button>
+        <button id="p-ciclo" class="principal" type="button" hidden>Crear ciclo</button>
       </div>
+      <p id="p-donde" class="donde" hidden></p>
       <p id="p-error" class="error" role="alert"></p>
       <div class="ficha">
         <label class="ancha"><span id="p-nombre-titulo">Proyecto</span> <input id="p-titulo" maxlength="200"></label>
@@ -119,7 +121,7 @@
       <fieldset>
         <legend>¿Cómo se informa?</legend>
         <label class="casilla"><input type="radio" name="modalidad" checked> <span><b>Trabajo único</b><small class="suave">Un solo informe al final, aunque dure varios días o participen varios técnicos.</small></span></label>
-        <label class="casilla"><input id="n-contrato" type="radio" name="modalidad"> <span><b>Contrato por ciclos</b><small class="suave">Un informe y una factura por cada ciclo: mensual, trimestral, anual u otro.</small></span></label>
+        <label class="casilla"><input id="n-contrato" type="radio" name="modalidad"> <span><b>Contrato por ciclos</b><small class="suave">Un informe y una factura por cada ciclo: mensual, trimestral, anual u otro. Los técnicos ven cada ciclo, no el contrato.</small></span></label>
       </fieldset>
       </div>
       <p id="m-nuevo" class="error" role="alert"></p>
@@ -138,7 +140,7 @@
       <div id="y-tareas"></div>
       <p id="y-cuenta" class="suave" role="status"></p>
       <p id="m-ciclo" class="error" role="alert"></p>
-      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button class="principal">Crear ciclo</button></div>
+      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="y-borrador">Guardar como borrador</button><button id="y-publicar" class="principal">Crear y publicar</button></div>
     </form>
   </dialog>
 
