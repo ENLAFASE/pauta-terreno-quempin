@@ -1,6 +1,6 @@
--- Base D1 del servicio de terreno: solo cuentas y sesiones. Las fotos y su registro
--- viven en SharePoint. Se aplica con:
---   npx wrangler d1 execute terreno-quempin --remote --file servicio/esquema.sql
+-- Base D1 del servicio de terreno: cuentas, sesiones, pautas, registro de fotos y avances.
+-- Se aplica con:
+--   npx wrangler d1 execute terreno-quempin --remote --config servicio/wrangler.toml --file servicio/esquema.sql
 
 CREATE TABLE IF NOT EXISTS usuarios (
   usuario         TEXT PRIMARY KEY,   -- en minúsculas: «ev», «emerson»
@@ -29,3 +29,80 @@ CREATE TABLE IF NOT EXISTS sesiones (
 );
 
 CREATE INDEX IF NOT EXISTS sesiones_usuario ON sesiones (usuario);
+
+-- (2026-12-28) Las pautas, el registro de cada foto y los avances también viven aquí.
+-- En SharePoint quedan solo las imágenes. Este archivo se puede aplicar de nuevo sin perder datos.
+
+CREATE TABLE IF NOT EXISTS pautas (
+  clave          TEXT PRIMARY KEY,    -- «req:256» o «pau:<id>». No cambia nunca
+  req            TEXT UNIQUE,         -- N° de requerimiento, que puede llegar después
+  titulo         TEXT NOT NULL,
+  lugar          TEXT NOT NULL DEFAULT '',
+  estado         TEXT NOT NULL CHECK (estado IN ('borrador', 'publicada', 'cerrada')),
+  version        INTEGER NOT NULL,    -- sube en cada cambio: dos personas no se pisan
+  contenido      TEXT NOT NULL,       -- JSON que edita el ingeniero
+  publicado      TEXT,                -- JSON que ven los celulares
+  publicada      TEXT,
+  creado         TEXT NOT NULL,
+  creado_por     TEXT NOT NULL,
+  modificado     TEXT NOT NULL,
+  modificado_por TEXT NOT NULL
+);
+
+-- Modalidad: si la clave está aquí, la pauta es el programa de un contrato y se trabaja por ciclos.
+CREATE TABLE IF NOT EXISTS contratos (
+  clave    TEXT PRIMARY KEY
+);
+
+-- Cada ciclo es una pauta propia (título = nombre del ciclo), con su informe y su factura.
+CREATE TABLE IF NOT EXISTS ciclos (
+  clave    TEXT PRIMARY KEY,          -- la de la pauta del ciclo
+  contrato TEXT NOT NULL,             -- la del programa
+  mes      TEXT NOT NULL              -- AAAA-MM: de aquí sale qué toca según la periodicidad
+);
+
+CREATE INDEX IF NOT EXISTS ciclos_contrato ON ciclos (contrato);
+
+-- Datos del requerimiento para el informe (cliente, RUT, N° Doc.…). Aparte de «pautas» a propósito:
+-- lo que ven los celulares nunca lee esta tabla.
+CREATE TABLE IF NOT EXISTS fichas (
+  clave          TEXT PRIMARY KEY,    -- la de la pauta
+  req            TEXT,                -- de qué N° se trajo «quempin»
+  quempin        TEXT,                -- JSON tal como lo entregó Quempin la última vez
+  traida         TEXT,
+  propios        TEXT NOT NULL DEFAULT '{}',  -- JSON con lo que escribió un ingeniero: manda sobre lo anterior
+  modificado     TEXT,
+  modificado_por TEXT
+);
+
+CREATE TABLE IF NOT EXISTS fotos (
+  id          TEXT PRIMARY KEY,       -- el UUID que crea el celular
+  clave       TEXT NOT NULL,
+  tarea       TEXT,                   -- NULL: sin ítem
+  visita      TEXT NOT NULL,          -- AAAA-MM-DD, hora local del celular
+  momento     TEXT NOT NULL,          -- antes, durante, despues, otro o vacío
+  autor       TEXT NOT NULL,
+  dispositivo TEXT,
+  tomada      TEXT NOT NULL,          -- UTC
+  origen      TEXT NOT NULL,
+  comentario  TEXT NOT NULL DEFAULT '',
+  archivo     TEXT NOT NULL,          -- id del archivo en SharePoint
+  url         TEXT,
+  recibida    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS fotos_clave ON fotos (clave, tarea);
+
+CREATE TABLE IF NOT EXISTS eventos (
+  id       TEXT PRIMARY KEY,          -- el UUID que crea el celular
+  tipo     TEXT NOT NULL,             -- avance, foto (cambia momento o comentario), borrar, reporte, revision, revision-foto, entrega
+  clave    TEXT NOT NULL,
+  tarea    TEXT,
+  visita   TEXT,
+  datos    TEXT NOT NULL,             -- JSON
+  por      TEXT NOT NULL,
+  t        TEXT NOT NULL,             -- cuándo se hizo en el celular (UTC)
+  recibido TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS eventos_clave ON eventos (clave, tipo, tarea);

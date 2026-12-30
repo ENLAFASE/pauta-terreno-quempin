@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <title>Pauta de terreno · Oficina</title>
+  <link rel="icon" href="../iconos/icono-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap">
+  <link rel="stylesheet" href="oficina.css">
+</head>
+<body>
+  <header class="cabecera">
+    <a class="marca" href="#/">QUEMPIN <b>Pauta de terreno</b></a>
+    <span id="quien"></span>
+    <button id="respaldo" class="en-negro" type="button" hidden>Descargar respaldo</button>
+    <button id="salir" class="en-negro" type="button" hidden>Salir</button>
+  </header>
+
+  <main>
+    <section id="v-ingreso" class="angosta" hidden>
+      <h1>Entrar</h1>
+      <p class="suave">Solo ingenieros y administradores. Los técnicos usan la app del celular.</p>
+      <form id="f-ingreso">
+        <label>Usuario <input id="usuario" name="username" autocomplete="username" autocapitalize="none" required></label>
+        <label>Clave <input id="clave" name="password" type="password" autocomplete="current-password" required></label>
+        <button class="principal">Entrar</button>
+        <p id="m-ingreso" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="v-clave" class="angosta" hidden>
+      <h1>Elige una clave nueva</h1>
+      <form id="f-clave">
+        <label>Clave actual <input id="c-actual" type="password" autocomplete="current-password" required></label>
+        <label>Clave nueva (10 caracteres o más) <input id="c-nueva" type="password" autocomplete="new-password" minlength="10" required></label>
+        <label>Repite la clave nueva <input id="c-repetir" type="password" autocomplete="new-password" minlength="10" required></label>
+        <button class="principal">Guardar clave</button>
+        <p id="m-clave" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="v-lista" hidden>
+      <div class="titulo-fila">
+        <h1>Proyectos</h1>
+        <input id="buscar" type="search" placeholder="Buscar por nombre, lugar o N°" aria-label="Buscar proyecto">
+        <button id="nuevo" class="principal" type="button">Nuevo proyecto</button>
+      </div>
+      <div class="tabla-caja">
+        <table>
+          <thead><tr><th>N°</th><th>Proyecto</th><th>Estado</th><th>Avance</th><th>Revisión</th><th>Fotos</th><th>Último reporte</th></tr></thead>
+          <tbody id="filas"></tbody>
+        </table>
+      </div>
+      <p id="sin-filas" class="vacio" hidden></p>
+    </section>
+
+    <section id="v-pauta" hidden>
+      <div class="titulo-fila">
+        <a id="p-volver" class="volver" href="#/">← Proyectos</a>
+        <span id="p-estado" class="chapa"></span>
+        <span id="p-guardado" class="suave" role="status"></span>
+        <span class="empuja"></span>
+        <button id="p-modalidad" type="button" hidden></button>
+        <button id="p-cerrar" type="button"></button>
+        <button id="p-guardar" type="button">Guardar borrador</button>
+        <button id="p-publicar" class="principal" type="button">Publicar</button>
+      </div>
+      <p id="p-error" class="error" role="alert"></p>
+      <div class="ficha">
+        <label class="ancha"><span id="p-nombre-titulo">Proyecto</span> <input id="p-titulo" maxlength="200"></label>
+        <label>Lugar <input id="p-lugar" maxlength="200"></label>
+        <label id="p-caja-req">N° de requerimiento <input id="p-req" maxlength="20" placeholder="Si ya lo tiene"></label>
+      </div>
+      <nav class="pestanas" role="tablist">
+        <button id="t-pauta" type="button" role="tab" aria-controls="panel-pauta">Pauta</button>
+        <button id="t-ciclos" type="button" role="tab" aria-controls="panel-ciclos" hidden>Ciclos e informes</button>
+        <button id="t-avance" type="button" role="tab" aria-controls="panel-avance">Revisión y fotos</button>
+        <button id="t-informe" type="button" role="tab" aria-controls="panel-informe">Preinforme</button>
+      </nav>
+      <div id="panel-pauta" role="tabpanel" aria-labelledby="t-pauta">
+        <div class="herramientas">
+          <button id="p-grupo" type="button">Agregar grupo</button>
+          <button id="p-pegar" type="button">Pegar una lista</button>
+          <button id="p-copiar" type="button">Usar plantilla o copiar otra pauta</button>
+        </div>
+        <div id="grupos"></div>
+        <p id="sin-grupos" class="vacio">Esta pauta está vacía. Pega la lista de partidas, usa una plantilla o agrega un grupo.</p>
+      </div>
+      <div id="panel-ciclos" role="tabpanel" aria-labelledby="t-ciclos" hidden></div>
+      <div id="panel-avance" role="tabpanel" aria-labelledby="t-avance" hidden></div>
+      <div id="panel-informe" role="tabpanel" aria-labelledby="t-informe" hidden></div>
+    </section>
+  </main>
+
+  <dialog id="d-nuevo">
+    <form id="f-nuevo">
+      <h2>Nuevo proyecto</h2>
+      <label>N° de requerimiento <input id="n-req" maxlength="20" placeholder="Puedes agregarlo después"></label>
+      <p id="n-quempin" class="suave" role="status"></p>
+      <label>Nombre del proyecto <input id="n-titulo" maxlength="200" required></label>
+      <label>Lugar <input id="n-lugar" maxlength="200"></label>
+      <fieldset>
+        <legend>¿Cómo se informa?</legend>
+        <label class="casilla"><input type="radio" name="modalidad" checked> <span><b>Trabajo único</b><small class="suave">Un solo informe al final, aunque dure varios días o participen varios técnicos.</small></span></label>
+        <label class="casilla"><input id="n-contrato" type="radio" name="modalidad"> <span><b>Contrato por ciclos</b><small class="suave">Un informe y una factura por cada ciclo: mensual, trimestral, anual u otro.</small></span></label>
+      </fieldset>
+      <p id="m-nuevo" class="error" role="alert"></p>
+      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button class="principal">Crear proyecto</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="d-ciclo">
+    <form id="f-ciclo">
+      <h2>Nuevo ciclo</h2>
+      <div class="dos">
+        <label>Mes del ciclo <input id="y-mes" type="month" required></label>
+        <label>Nombre <input id="y-nombre" maxlength="200" required></label>
+      </div>
+      <p class="suave">Vienen marcadas las tareas que tocan según el programa. Ajusta el alcance si hace falta.</p>
+      <div id="y-tareas"></div>
+      <p id="y-cuenta" class="suave" role="status"></p>
+      <p id="m-ciclo" class="error" role="alert"></p>
+      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button class="principal">Crear ciclo</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="d-pegar">
+    <form id="f-pegar">
+      <h2>Pegar una lista</h2>
+      <p class="suave">Las líneas «1 Sala de calderas» son grupos. Las líneas «1.1 Limpieza» o «- Limpieza» son ítems. Se agregan al final de la pauta.</p>
+      <textarea id="g-texto" rows="12" aria-label="Lista de partidas" required></textarea>
+      <p id="g-cuenta" class="suave" role="status"></p>
+      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button class="principal">Agregar a la pauta</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="d-copiar">
+    <form id="f-copiar">
+      <h2>Usar plantilla o copiar otra pauta</h2>
+      <label>Desde <select id="k-origen"></select></label>
+      <p class="suave">Se copian los grupos y los ítems al final de esta pauta, sin fotos ni avances.</p>
+      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button class="principal">Copiar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="d-foto"><img id="foto-grande" alt=""><p id="foto-pie"></p><p id="foto-error" class="error" role="alert"></p><div class="acciones"><input id="foto-motivo" maxlength="500" placeholder="Motivo del rechazo (opcional)" aria-label="Motivo del rechazo"><button id="foto-rechazar" type="button">Rechazar foto</button><button id="foto-aceptar" type="button">Volver a aceptar</button><span class="empuja"></span><a id="foto-url" target="_blank" rel="noopener">Abrir en SharePoint</a><button type="button" data-cerrar>Cerrar</button></div></dialog>
+
+  <script type="module" src="oficina.js"></script>
+</body>
+</html>

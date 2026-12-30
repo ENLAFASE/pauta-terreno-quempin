@@ -2,7 +2,7 @@
 // Primero lo guardado, y por detrás se trae la versión nueva: los cambios se ven al abrir
 // la siguiente vez. Las llamadas al servicio (/api) nunca pasan por aquí.
 
-const VERSION = 'terreno-fase0-1';
+const VERSION = 'terreno-pautas-4';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const ARCHIVOS = [
   './app.js',
   './cola.js',
   './util.js',
+  './pauta.js',
   './config.js',
   './manifest.webmanifest',
   './iconos/icono-192.png',
@@ -31,6 +32,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // La web de oficina siempre va a la red: no se usa sin señal y no debe quedar una versión vieja.
+  if (url.pathname.includes('/oficina/') || e.request.referrer.includes('/oficina/')) return;
   e.respondWith(
     caches.open(VERSION).then(async (cache) => {
       const guardada = await cache.match(e.request, { ignoreSearch: true });

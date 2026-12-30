@@ -1,0 +1,52 @@
+# Trabajos únicos y contratos por ciclos
+
+(2026-12-28, definición de Enzo) **Una pauta = un informe.** El informe lleva su propio N° Doc. y se vincula con una factura. Hay dos modalidades, que se eligen al crear el proyecto:
+
+| | Trabajo único | Contrato por ciclos |
+|---|---|---|
+| Qué es | Una ejecución que termina | Mantenciones periódicas |
+| Pautas | Una | Un programa y una pauta por ciclo |
+| Informe y factura | Uno por todo el trabajo | Uno por ciclo |
+| Jornadas y técnicos | Los que hagan falta | Los que hagan falta en cada ciclo |
+
+## Jornadas y reportes
+
+- Cada técnico envía **su** reporte por **cada día** trabajado. El reporte de uno no cierra las fotos de otro.
+- El avance se acumula: la tarea que alguien deja realizada el lunes sigue realizada el martes para todos.
+- El celular avisa si a un técnico le falta reportar un día anterior. La oficina ve en «Preinforme» las jornadas reunidas y las fotos sin reporte.
+- El Word trae la tabla «Trabajo en terreno»: fecha, personal y tareas. Los comentarios de los reportes son internos y no se imprimen.
+
+## Contratos
+
+- **Programa:** grupos (equipos o recintos) y tareas, cada uno con su periodicidad. Una tarea puede tener una distinta a la de su grupo. No se publica a los celulares.
+- **Nuevo ciclo:** se elige el mes y vienen marcadas las tareas que tocan, según el último ciclo en que se hicieron. El ingeniero ajusta el alcance. Una visita correctiva es un ciclo sin tareas del programa; se le agregan en su pauta.
+- Lo que quedó sin hacer en un ciclo ya cerrado vuelve a tocar en el siguiente.
+- Cambiar el programa no cambia los ciclos ya creados.
+- El ciclo hereda los datos del contrato (cliente, tipo de informe, alcance). El N° Doc., la fecha, las observaciones y la factura son suyos.
+- La modalidad se puede corregir mientras no haya ciclos, fotos ni una versión publicada.
+
+## Equipos e historial de mantenimiento
+
+- Los equipos se escriben una vez, en «Datos del contrato», uno por línea: `M1 = Marmita 1, marca y modelo`. Sin código, la oficina asigna uno (E1, E2…).
+- **El código identifica al equipo en todos los ciclos.** Cambiarlo o reutilizarlo para otro equipo altera el historial; el nombre se puede corregir.
+- En el «Preinforme» de cada ciclo el ingeniero indica cómo quedó cada equipo (operativo, con inconveniente o no incluido), una observación y el tipo de mantenimiento. Lo decide la oficina, no el técnico.
+- El Word usa esos estados en «Condiciones de entrega» y arma el «Historial de mantenimiento», con el formato de los informes de contrato: una fila por ciclo y una columna por equipo. Llega hasta el ciclo del informe, no incluye los posteriores.
+- En un trabajo único hay equipos y estados, pero no historial.
+- Los servicios anteriores a la app no aparecen: esas filas se agregan a mano en el Word.
+- Una vez entregado el informe, solo se puede cambiar el N° de factura.
+
+## Etapas de un informe
+
+Borrador → En terreno → Por revisar → Lista para informe → Entregada, sin factura → Facturada. Se calculan solas (`etapaDe()` en `app/pauta.js`), salvo dos pasos de la oficina: «Marcar como entregado» y escribir el N° de factura.
+
+Entregar saca la pauta de los celulares y congela la revisión y la pauta. Lo que venía en camino sin señal igual llega, y la oficina ve un aviso. «Reabrir informe» lo devuelve a terreno. Ambas acciones quedan registradas con persona y fecha.
+
+## En la base
+
+`contratos` marca qué pautas son programas; `ciclos` une cada pauta de ciclo con su contrato y su mes. Las tareas de un ciclo conservan el id del programa: de ahí sale cuándo se hizo cada una por última vez. La entrega es un evento `entrega`. El código está en `servicio/src/ciclos.js`.
+
+## Por definir
+
+- Quién asigna el N° Doc. de cada ciclo cuando exista el sistema Quempin 2027 (hoy se escribe a mano).
+- Si conviene cargar en la app el historial anterior de los contratos vigentes.
+- Si la lista de equipos vendrá del sistema Quempin 2027.

@@ -6,9 +6,8 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test",
-    "servicio": "wrangler dev --config servicio/wrangler.toml --local",
-    "desplegar": "wrangler deploy --config servicio/wrangler.toml",
-    "simulador": "python herramientas/simulador.py"
+    "local": "node herramientas/local.mjs",
+    "desplegar": "wrangler deploy --config servicio/wrangler.toml"
   },
   "devDependencies": {
     "wrangler": "^4.40.0"

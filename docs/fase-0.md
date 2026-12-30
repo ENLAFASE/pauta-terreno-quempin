@@ -22,7 +22,7 @@ npx wrangler d1 create terreno-quempin
 ```
 
 1. Copia el `database_id` que entrega el comando a `servicio/wrangler.toml`.
-2. Completa `TENANT_ID`, `CLIENT_ID`, `SITIO_ID` y `LISTA_ID` con los datos de la guía de configuración.
+2. Completa `TENANT_ID`, `CLIENT_ID` y `SITIO_ID` con los datos de la guía de configuración.
 3. Crea las tablas:
 
    ```bash
@@ -33,6 +33,7 @@ npx wrangler d1 create terreno-quempin
 
 ```bash
 npx wrangler secret put GRAPH_CLIENT_SECRET --config servicio/wrangler.toml
+npx wrangler secret put EXPORT_TOKEN --config servicio/wrangler.toml   # el del procesador de Quempin (quempin.md)
 npm run desplegar
 ```
 
@@ -74,7 +75,7 @@ Hazla en el Redmi Note 13 4G y, si se consigue, en un iPhone. Anota el resultado
 | # | Prueba | Resultado esperado |
 |---|---|---|
 | 1 | Primer ingreso con la clave temporal | Pide cambiar la clave; con la nueva, entra |
-| 2 | «Tomar foto» con señal | En segundos la banda dice «Todo subido ✓» y la foto aparece en `0 Prueba app terreno/<fecha>/` con su fila en la lista |
+| 2 | «Tomar foto» con señal | En segundos la banda dice «Todo subido ✓» y la foto aparece en `0 Prueba app terreno/<proyecto>/<fecha>/` |
 | 3 | Modo avión, 5 fotos con «Tomar foto» y 5 con «Cámara en la app» | Banda roja «Sin señal · 10 fotos por subir». Las miniaturas se ven |
 | 4 | Con las 10 pendientes, cerrar la app (quitarla de recientes) y apagar el modo avión | Al abrir la app, se suben solas. En SharePoint hay exactamente 10 fotos, sin duplicados |
 | 5 | Señal mala (subterráneo o sala de calderas real) | Ninguna foto se pierde. Si algo queda pendiente, sube después |

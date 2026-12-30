@@ -1,9 +1,9 @@
 // Graph con un fetch falso: que reintentar una foto nunca la duplique.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { subirArchivo, agregarFila, rutaCodificada, olvidarToken, ErrorGraph } from '../servicio/src/graph.js';
+import { subirArchivo, borrarArchivo, leerImagen, rutaCodificada, olvidarToken, ErrorGraph } from '../servicio/src/graph.js';
 
-const env = { TENANT_ID: 't', CLIENT_ID: 'c', GRAPH_CLIENT_SECRET: 's', SITIO_ID: 'sitio,1,2', LISTA_ID: 'lista' };
+const env = { TENANT_ID: 't', CLIENT_ID: 'c', GRAPH_CLIENT_SECRET: 's', SITIO_ID: 'sitio,1,2' };
 
 function falso(respuestas) {
   const llamadas = [];
@@ -42,14 +42,19 @@ test('subirArchivo: un error de SharePoint es ErrorGraph', async () => {
   await assert.rejects(subirArchivo(env, 'c', 'a.jpg', new Uint8Array([1])), ErrorGraph);
 });
 
-test('agregarFila: si choca con idRegistro único, usa la fila existente', async () => {
-  falso([[400, 'duplicado'], [200, { value: [{ id: '17' }] }]]);
-  assert.deepEqual(await agregarFila(env, { idRegistro: 'x' }), { estado: 'existia', id: '17' });
+test('borrarArchivo: si ya no estaba, está bien; si SharePoint falla, se reintenta', async () => {
+  const llamadas = falso([[404, 'no'], [503, 'ocupado']]);
+  await borrarArchivo(env, 'A1');
+  assert.equal(llamadas[1].metodo, 'DELETE');
+  await assert.rejects(borrarArchivo(env, 'A1'), ErrorGraph);
 });
 
-test('agregarFila: error de verdad si no existía', async () => {
-  falso([[400, 'columna mala'], [200, { value: [] }]]);
-  await assert.rejects(agregarFila(env, { idRegistro: 'x' }), ErrorGraph);
+test('leerImagen: sin miniatura, entrega la foto entera', async () => {
+  const llamadas = falso([[404, 'no hay'], [200, 'bytes']]);
+  assert.equal(await (await leerImagen(env, 'A1', true)).text(), 'bytes');
+  assert.match(llamadas[1].url, /thumbnails/);
+  falso([[404, 'no']]);
+  await assert.rejects(leerImagen(env, 'A1', false), ErrorGraph);
 });
 
 test('el token de la app se reutiliza mientras no venza', async () => {

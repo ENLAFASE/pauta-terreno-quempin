@@ -1,0 +1,1025 @@
+// Web de oficina: crear proyectos, editar su pauta, publicarla y ver lo que llega de terreno.
+// Por ahora entra con las cuentas del servicio (rol ingeniero o administrador). La cuenta de
+// QUEMPIN en Microsoft se suma cuando esté configurado el tenant (diseño, §4.3).
+
+import { API } from '../config.js';
+import { nuevoId, nuevoIdDispositivo } from '../util.js';
+import {
+  tareaNueva, grupoNuevo, copiarGrupos, leerLista, avanceTarea, resumir, revisionDe, buscar, fechaCorta,
+  nombreMes, tareasQueTocan, etapaDe,
+} from '../pauta.js';
+import { PLANTILLAS } from './plantillas.js';
+import { armarInforme, crearDocx, datosDeFicha, CAMPOS_FICHA, CAMPOS_INFORME, TIPOS_INFORME, TIPOS_MANTENIMIENTO,
+  ESTADOS_EQUIPO, leerEquipos, escribirEquipos, historialHasta } from './informe.js';
+
+const $ = (id) => document.getElementById(id);
+// La clase es la etapa: ver etapaDe() en pauta.js.
+const ETAPA = { borrador: 'Borrador', terreno: 'En terreno', 'por-revisar': 'Por revisar', lista: 'Lista para informe', entregada: 'Entregada, sin factura', facturada: 'Facturada', cerrada: 'Cerrada', contrato: 'Contrato', 'contrato-cerrado': 'Contrato cerrado' };
+const NOMBRE_CADA = { 0: 'En todos los ciclos', 1: 'Mensual', 2: 'Cada 2 meses', 3: 'Trimestral', 4: 'Cada 4 meses', 6: 'Semestral', 12: 'Anual', 24: 'Cada 2 años' };
+const REVISION = { aprobada: 'Aprobada', rechazada: 'Por corregir', 'por-revisar': 'Por revisar' };
+const MOMENTO = { antes: 'Antes', durante: 'Durante', despues: 'Después', otro: 'Otro' };
+
+let sesion = leerSesion();
+let pautas = [];
+let actual = null; // la pauta abierta, con los cambios sin guardar
+let cambios = false;
+let ocupado = false;
+
+function leerSesion() {
+  try { return JSON.parse(localStorage.getItem('sesion-oficina')); } catch { return null; }
+}
+function guardarSesion() {
+  try {
+    if (sesion) localStorage.setItem('sesion-oficina', JSON.stringify(sesion));
+    else localStorage.removeItem('sesion-oficina');
+  } catch { /* sin almacenamiento: habrá que entrar de nuevo */ }
+}
+
+function el(etiqueta, props = {}, ...hijos) {
+  const { aria, ...resto } = props;
+  const e = Object.assign(document.createElement(etiqueta), resto);
+  if (aria) e.setAttribute('aria-label', aria);
+  e.append(...hijos.filter((h) => h != null));
+  return e;
+}
+
+class ErrorServicio extends Error {
+  constructor(estado, cuerpo) { super(cuerpo.error || `HTTP ${estado}`); this.estado = estado; this.cuerpo = cuerpo; }
+}
+
+async function pedir(metodo, ruta, cuerpo) {
+  let r;
+  try {
+    r = await fetch(API + ruta, {
+      method: metodo,
+      headers: { ...(sesion ? { authorization: `Bearer ${sesion.token}` } : {}), ...(cuerpo ? { 'content-type': 'application/json' } : {}) },
+      body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+    });
+  } catch {
+    throw new ErrorServicio(0, { error: 'red' });
+  }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && ruta !== '/api/sesion') {
+    // Los cambios sin guardar siguen en pantalla: se vuelve a ella al entrar de nuevo.
+    sesion = null;
+    guardarSesion();
+    $('m-ingreso').textContent = 'Tu sesión venció. Entra de nuevo.';
+    ver('ingreso');
+  }
+  if (!r.ok) throw new ErrorServicio(r.status, j);
+  return j;
+}
+
+function explicar(e) {
+  if (!(e instanceof ErrorServicio)) { console.error(e); return 'Algo falló en esta página. Recárgala y vuelve a intentar.'; }
+  const c = e.cuerpo;
+  switch (c.error) {
+    case 'red': return 'No hay conexión con el servicio. Tus cambios siguen en pantalla: intenta de nuevo.';
+    case 'version': return `${c.por || 'Otra persona'} cambió esta pauta mientras la editabas. Copia lo que necesites, vuelve a Proyectos y ábrela de nuevo.`;
+    case 'req-ocupado': return `El N° ya lo usa ${c.titulo ? `«${c.titulo}»` : 'otro proyecto'}.`;
+    case 'con-evidencia': return `No se puede quitar porque ya tiene fotos o avances: ${c.tareas.map((t) => `«${t}»`).join(', ')}. Para recuperarlo, vuelve a Proyectos sin guardar y abre la pauta de nuevo.`;
+    case 'sin-tareas': return 'Agrega al menos un ítem antes de publicar.';
+    case 'requerimiento': return 'Ese N° de requerimiento no existe en Quempin.';
+    case 'quempin': return 'Quempin no respondió. Intenta de nuevo en un momento.';
+    case 'sin-conexion': return 'La conexión con Quempin todavía no está configurada.';
+    case 'entregada': return 'Este informe ya se marcó como entregado. Reábrelo en «Preinforme» para cambiarlo.';
+    case 'ciclo-repetido': return 'Este contrato ya tiene un ciclo con ese nombre.';
+    case 'ciclos-abiertos': return 'Hay ciclos en terreno. Entrégalos o ciérralos antes de cerrar el contrato.';
+    case 'contrato-cerrado': return 'El contrato está cerrado. Reábrelo para crear otro ciclo.';
+    case 'en-uso': return 'Ya no se puede cambiar la modalidad: el proyecto tiene ciclos, fotos o una versión publicada.';
+    case 'cambio': return 'Llegó algo nuevo de terreno mientras la mirabas. Ya está actualizada: revísala de nuevo.';
+    case 'permiso': return 'Tu cuenta no puede editar pautas.';
+    case 'datos': return c.errores.includes('titulo') ? 'Falta el nombre del proyecto.'
+      : c.errores.includes('req') ? 'El N° de requerimiento solo lleva letras, números y guion.'
+        : c.errores.includes('nombre') ? 'Hay un grupo o un ítem sin nombre.' : 'Hay datos que no se pueden guardar.';
+    default: return `El servicio no pudo hacerlo (${e.message}). Intenta de nuevo.`;
+  }
+}
+
+function ver(vista) {
+  for (const v of ['ingreso', 'clave', 'lista', 'pauta']) $(`v-${v}`).hidden = v !== vista;
+  const dentro = vista === 'lista' || vista === 'pauta';
+  $('salir').hidden = !dentro;
+  $('respaldo').hidden = !dentro || sesion.persona.rol !== 'administrador';
+  $('quien').textContent = dentro ? sesion.persona.nombre : '';
+}
+
+// ---------- Ingreso ----------
+
+$('f-ingreso').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('m-ingreso').textContent = '';
+  try {
+    const s = await pedir('POST', '/api/sesion', { usuario: $('usuario').value, clave: $('clave').value, dispositivo: `pc-${nuevoIdDispositivo()}` });
+    if (s.persona.rol === 'tecnico') {
+      sesion = s;
+      await pedir('POST', '/api/salir').catch(() => {});
+      sesion = null;
+      $('m-ingreso').textContent = 'Tu cuenta es de técnico. Usa la app del celular.';
+      return;
+    }
+    sesion = s;
+    guardarSesion();
+    $('clave').value = '';
+    entrar();
+  } catch (x) {
+    $('m-ingreso').textContent = x.estado === 401 ? 'Usuario o clave incorrectos.'
+      : x.estado === 429 ? 'Demasiados intentos. Espera 15 minutos.' : explicar(x);
+  }
+});
+
+$('f-clave').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('c-nueva').value !== $('c-repetir').value) { $('m-clave').textContent = 'Las dos claves nuevas no coinciden.'; return; }
+  try {
+    sesion.persona = (await pedir('POST', '/api/clave', { actual: $('c-actual').value, nueva: $('c-nueva').value })).persona;
+    guardarSesion();
+    e.target.reset();
+    entrar();
+  } catch (x) {
+    $('m-clave').textContent = x.message === 'clave-actual' ? 'La clave actual no es correcta.' : (x.cuerpo && x.cuerpo.mensaje) || explicar(x);
+  }
+});
+
+$('salir').addEventListener('click', async () => {
+  if (!puedeDejar()) return;
+  await pedir('POST', '/api/salir').catch(() => {});
+  sesion = null;
+  actual = null;
+  cambios = false;
+  guardarSesion();
+  $('m-ingreso').textContent = '';
+  ver('ingreso');
+});
+
+$('respaldo').addEventListener('click', async () => {
+  try {
+    const copia = await pedir('GET', '/api/respaldo');
+    const url = URL.createObjectURL(new Blob([JSON.stringify(copia, null, 1)], { type: 'application/json' }));
+    el('a', { href: url, download: `respaldo-terreno-${copia.generado.slice(0, 10)}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (x) { alert(explicar(x)); }
+});
+
+function entrar() {
+  if (sesion.persona.cambiarClave) { ver('clave'); return; }
+  if (actual && cambios) { ver('pauta'); return; }
+  abrirRuta();
+}
+
+// ---------- Navegación ----------
+
+const puedeDejar = () => !cambios || confirm('Hay cambios sin guardar. ¿Salir y perderlos?');
+let rutaActual = location.hash;
+
+async function abrirRuta() {
+  if (!sesion) { ver('ingreso'); return; }
+  rutaActual = location.hash;
+  const m = /^#\/p\/(.+)$/.exec(location.hash);
+  try {
+    if (m) {
+      const { pauta } = await pedir('GET', `/api/pautas/${encodeURIComponent(decodeURIComponent(m[1]))}`);
+      abrirPauta(pauta);
+    } else {
+      actual = null;
+      ({ pautas } = await pedir('GET', '/api/pautas'));
+      pintarLista();
+      ver('lista');
+    }
+  } catch (x) {
+    if (x.estado === 401) return;
+    pautas = [];
+    pintarLista(explicar(x));
+    ver('lista');
+  }
+}
+
+window.addEventListener('hashchange', () => {
+  if (location.hash === rutaActual) return;
+  if (!puedeDejar()) { history.replaceState(null, '', rutaActual || '#/'); return; }
+  cambios = false;
+  abrirRuta();
+});
+window.addEventListener('beforeunload', (e) => { if (cambios) e.preventDefault(); });
+
+for (const b of document.querySelectorAll('[data-cerrar]')) b.addEventListener('click', () => b.closest('dialog').close());
+
+// ---------- Lista ----------
+
+const resumenDe = (p) => resumir(p.contenido.grupos, (id) => avanceTarea(p.avance, id));
+
+const chapaEtapa = (p, r) => { const e = etapaDe(p, r); return el('span', { className: `chapa ${e}` }, ETAPA[e]); };
+
+function pintarLista(error) {
+  const texto = $('buscar').value;
+  const encontradas = new Set(buscar(pautas, texto));
+  // Los ciclos van bajo su contrato. Sin buscar, los ya facturados o cerrados quedan solo dentro de él.
+  const etapa = (p) => etapaDe(p, resumenDe(p));
+  const ciclosDe = (k) => pautas.filter((p) => p.contrato && p.contrato.clave === k.clave && encontradas.has(p)
+    && (texto.trim() || !['facturada', 'cerrada'].includes(etapa(p)))).sort((a, b) => b.mes.localeCompare(a.mes));
+  const vistas = pautas.filter((p) => !p.contrato).flatMap((p) => {
+    const suyos = p.esContrato ? ciclosDe(p) : [];
+    return encontradas.has(p) || suyos.length ? [p, ...suyos] : [];
+  });
+  $('filas').replaceChildren(...vistas.map((p) => {
+    const r = resumenDe(p);
+    if (p.esContrato) {
+      const n = pautas.filter((x) => x.contrato && x.contrato.clave === p.clave).length;
+      return el('tr', { className: 'fila-contrato' }, el('td', { className: 'num' }, p.req || '—'),
+        el('td', {}, el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, p.titulo), el('small', {}, p.lugar)),
+        el('td', {}, chapaEtapa(p, r)), el('td', { colSpan: 4, className: 'suave' }, n ? `${n} ${n === 1 ? 'ciclo' : 'ciclos'}` : 'Sin ciclos todavía'));
+    }
+    return el('tr', { className: p.contrato ? 'fila-ciclo' : '' },
+      el('td', { className: 'num' }, p.contrato ? '' : p.req || '—'),
+      el('td', {}, el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, p.titulo), el('small', {}, p.contrato ? '' : p.lugar)),
+      el('td', {}, chapaEtapa(p, r),
+        p.estado === 'publicada' && p.sinPublicar ? el('small', {}, 'Con cambios sin publicar') : null),
+      el('td', { className: 'num' }, r.total ? `${r.realizadas} de ${r.total} (${r.porcentaje} %)` : '—'),
+      el('td', {}, r.porRevisar ? el('b', {}, `${r.porRevisar} por revisar`) : r.aprobadas ? `${r.aprobadas} aprobadas` : '—', r.porCorregir ? el('small', {}, `${r.porCorregir} por corregir`) : null),
+      el('td', { className: 'num' }, String(r.fotos + p.avance.sinItem)),
+      el('td', {}, p.avance.reporte ? `${fechaCorta(p.avance.reporte.visita)} · ${p.avance.reporte.por}` : '—'));
+  }));
+  $('sin-filas').hidden = vistas.length > 0;
+  $('sin-filas').textContent = error || (pautas.length ? 'Ningún proyecto coincide con la búsqueda.' : 'Todavía no hay proyectos. Crea el primero con «Nuevo proyecto».');
+}
+$('buscar').addEventListener('input', () => pintarLista());
+
+$('nuevo').addEventListener('click', () => {
+  $('f-nuevo').reset();
+  $('m-nuevo').textContent = '';
+  $('n-quempin').textContent = '';
+  puestos = {};
+  $('d-nuevo').showModal();
+});
+
+// Con el N° se completan nombre y lugar desde Quempin. No se pisa lo que la persona ya escribió.
+let puestos = {};
+$('n-req').addEventListener('change', async () => {
+  const req = $('n-req').value.trim();
+  const aviso = $('n-quempin');
+  aviso.textContent = req ? 'Buscando en Quempin…' : '';
+  let q = { titulo: '', lugar: '' };
+  let texto = '';
+  if (req) {
+    try {
+      q = (await pedir('GET', `/api/requerimientos/${encodeURIComponent(req)}`)).requerimiento;
+      const n = Object.keys(q.datos).length;
+      texto = `Encontrado en Quempin${q.datos.cliente ? `: ${q.datos.cliente}` : ''}. ${n ? `Trae ${n} ${n === 1 ? 'dato' : 'datos'} para el informe.` : 'No trae datos para el informe.'}`;
+    } catch (x) {
+      texto = x.message === 'sin-conexion' ? '' : `${explicar(x)} Puedes crear el proyecto igual.`;
+    }
+  }
+  if ($('n-req').value.trim() !== req) return; // ya escribió otro N°
+  aviso.textContent = texto;
+  for (const campo of ['titulo', 'lugar']) {
+    const i = $(`n-${campo}`);
+    if (!i.value || i.value === puestos[campo]) { i.value = q[campo]; puestos[campo] = q[campo]; }
+  }
+});
+$('f-nuevo').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const boton = e.submitter;
+  boton.disabled = true;
+  try {
+    const { pauta } = await pedir('POST', '/api/pautas', { titulo: $('n-titulo').value, lugar: $('n-lugar').value, req: $('n-req').value, contrato: $('n-contrato').checked });
+    $('d-nuevo').close();
+    location.hash = `#/p/${encodeURIComponent(pauta.clave)}`;
+  } catch (x) { $('m-nuevo').textContent = explicar(x); } finally { boton.disabled = false; }
+});
+
+// ---------- Editor ----------
+
+function abrirPauta(p) {
+  actual = p;
+  cambios = false;
+  $('p-titulo').value = p.titulo;
+  $('p-lugar').value = p.lugar;
+  $('p-req').value = p.req || '';
+  $('p-error').textContent = '';
+  const ciclo = Boolean(p.contrato);
+  $('p-volver').href = ciclo ? `#/p/${encodeURIComponent(p.contrato.clave)}` : '#/';
+  $('p-volver').textContent = ciclo ? `← ${p.contrato.titulo}` : '← Proyectos';
+  $('p-nombre-titulo').textContent = ciclo ? 'Ciclo' : p.esContrato ? 'Contrato' : 'Proyecto';
+  $('p-caja-req').hidden = ciclo;
+  $('t-pauta').textContent = p.esContrato ? 'Programa' : 'Pauta';
+  $('t-informe').textContent = p.esContrato ? 'Datos del contrato' : 'Preinforme';
+  $('t-ciclos').hidden = !p.esContrato;
+  $('t-avance').hidden = p.esContrato;
+  pestana(p.esContrato && p.ciclos.length ? 'ciclos' : 'pauta');
+  if (p.esContrato) pintarCiclos();
+  filtro = '';
+  avancePintado = null;
+  errorRevision = null;
+  pintarEditor();
+  pintarBarra();
+  ver('pauta');
+}
+
+function pintarBarra(texto) {
+  const etapa = etapaDe(actual, resumenDe(actual));
+  const entregada = Boolean(actual.avance.entrega);
+  $('p-estado').className = `chapa ${etapa}`;
+  $('p-estado').textContent = ETAPA[etapa];
+  // La modalidad se puede corregir mientras el proyecto no se haya usado.
+  $('p-modalidad').hidden = Boolean(actual.contrato || actual.publicada || (actual.ciclos && actual.ciclos.length) || actual.estado === 'cerrada');
+  $('p-modalidad').textContent = actual.esContrato ? 'Cambiar a trabajo único' : 'Cambiar a contrato por ciclos';
+  $('p-guardar').textContent = actual.esContrato ? 'Guardar programa' : 'Guardar borrador';
+  $('p-guardado').textContent = texto || (cambios ? 'Cambios sin guardar'
+    : actual.estado === 'publicada' && actual.sinPublicar ? 'Los celulares ven la versión anterior: falta publicar' : '');
+  for (const id of ['p-titulo', 'p-lugar', 'p-req']) $(id).disabled = entregada;
+  $('panel-pauta').inert = entregada; // lo entregado no se edita: primero se reabre el informe
+  $('p-guardar').hidden = entregada;
+  $('p-guardar').disabled = ocupado || !cambios;
+  $('p-publicar').disabled = ocupado || (!cambios && !actual.sinPublicar && actual.estado === 'publicada');
+  $('p-publicar').textContent = actual.publicada ? 'Publicar cambios' : 'Publicar';
+  $('p-publicar').hidden = actual.estado === 'cerrada' || actual.esContrato;
+  $('p-cerrar').hidden = entregada || (!actual.publicada && !(actual.esContrato && actual.ciclos.length));
+  $('p-cerrar').disabled = ocupado;
+  const que = actual.esContrato ? 'contrato' : actual.contrato ? 'ciclo' : 'proyecto';
+  $('p-cerrar').textContent = `${actual.estado === 'cerrada' ? 'Reabrir' : 'Cerrar'} ${que}`;
+}
+
+function cambio() {
+  cambios = true;
+  $('p-error').textContent = '';
+  pintarBarra();
+}
+for (const [id, campo] of [['p-titulo', 'titulo'], ['p-lugar', 'lugar'], ['p-req', 'req']]) {
+  $(id).addEventListener('input', () => { actual[campo] = $(id).value; cambio(); });
+}
+
+function campo(objeto, nombre, props = {}) {
+  const e = el(props.filas ? 'textarea' : 'input', { value: objeto[nombre], ...props });
+  if (props.filas) e.rows = props.filas;
+  e.addEventListener('input', () => {
+    objeto[nombre] = props.type === 'number' ? Math.min(20, Math.max(0, Math.trunc(Number(e.value)) || 0)) : e.value;
+    cambio();
+  });
+  return e;
+}
+
+// Cada cuánto toca: solo en el programa de un contrato. Una tarea sin periodicidad propia sigue a su grupo.
+function selectorCada(objeto, grupo) {
+  const s = el('select', { onchange: () => { if (s.value === '') delete objeto.cada; else objeto.cada = Number(s.value); cambio(); } },
+    ...(grupo ? [el('option', { value: '' }, 'Igual que el grupo')] : []),
+    ...Object.entries(NOMBRE_CADA).map(([v, t]) => el('option', { value: v }, t)));
+  s.setAttribute('aria-label', `Periodicidad de ${objeto.nombre || 'este elemento'}`);
+  s.value = objeto.cada === undefined ? (grupo ? '' : '0') : String(objeto.cada);
+  return s;
+}
+
+function botonesMover(lista, i, que, quitar) {
+  const mover = (d) => { [lista[i], lista[i + d]] = [lista[i + d], lista[i]]; cambio(); pintarEditor(); };
+  return el('div', { className: 'mover' },
+    el('button', { type: 'button', textContent: '↑', aria: `Subir ${que}`, title: 'Subir', disabled: i === 0, onclick: () => mover(-1) }),
+    el('button', { type: 'button', textContent: '↓', aria: `Bajar ${que}`, title: 'Bajar', disabled: i === lista.length - 1, onclick: () => mover(1) }),
+    el('button', { type: 'button', textContent: '✕', aria: `Quitar ${que}`, title: 'Quitar', onclick: quitar }));
+}
+
+function pintarEditor(enfocar) {
+  const grupos = actual.contenido.grupos;
+  const programa = actual.esContrato;
+  $('sin-grupos').hidden = grupos.length > 0;
+  $('sin-grupos').textContent = programa ? 'Este programa está vacío. Agrega un grupo por equipo o recinto, con sus tareas y cada cuánto se hacen.' : 'Esta pauta está vacía. Pega la lista de partidas, usa una plantilla o agrega un grupo.';
+  $('grupos').replaceChildren(...grupos.map((g, i) => el('section', { className: `grupo${programa ? ' programa' : ''}` },
+    el('div', { className: 'grupo-cabeza' },
+      el('span', { className: 'numero', textContent: String(i + 1) }),
+      campo(g, 'nombre', { id: `x-${g.id}`, placeholder: 'Nombre del grupo: servicio, equipo o recinto', maxLength: 200, aria: `Nombre del grupo ${i + 1}` }),
+      ...(programa ? [selectorCada(g, false)] : []),
+      botonesMover(grupos, i, 'grupo', () => {
+        if (g.tareas.length && !confirm(`¿Quitar «${g.nombre || 'este grupo'}» con sus ${g.tareas.length} ítems?`)) return;
+        grupos.splice(i, 1); cambio(); pintarEditor();
+      })),
+    g.tareas.length ? el('div', { className: 'tarea titulos' }, el('span'), el('span', {}, 'Ítem e indicaciones'), ...(programa ? [el('span', {}, 'Cada cuánto')] : []), el('span', {}, 'Cantidad'), el('span', {}, 'Fotos mín.'), el('span')) : null,
+    ...g.tareas.map((t, k) => el('div', { className: 'tarea' },
+      el('span', { className: 'numero', textContent: `${i + 1}.${k + 1}` }),
+      el('div', { className: 'cuerpo' },
+        campo(t, 'nombre', { id: `x-${t.id}`, placeholder: 'Qué hay que hacer', maxLength: 300, aria: `Ítem ${i + 1}.${k + 1}` }),
+        campo(t, 'indicaciones', { filas: 1, placeholder: 'Indicaciones para el técnico (opcional)', maxLength: 2000, aria: `Indicaciones del ítem ${i + 1}.${k + 1}` })),
+      ...(programa ? [selectorCada(t, true)] : []),
+      campo(t, 'cantidad', { placeholder: '2 un.', maxLength: 40, aria: `Cantidad del ítem ${i + 1}.${k + 1}` }),
+      campo(t, 'fotosMin', { type: 'number', min: 0, max: 20, aria: `Fotos mínimas del ítem ${i + 1}.${k + 1}` }),
+      botonesMover(g.tareas, k, 'ítem', () => { g.tareas.splice(k, 1); cambio(); pintarEditor(); }))),
+    el('div', { className: 'pie-grupo' }, el('button', { type: 'button', textContent: 'Agregar ítem', onclick: () => {
+      const t = tareaNueva(); g.tareas.push(t); cambio(); pintarEditor(t.id);
+    } })))));
+  if (enfocar) $(`x-${enfocar}`).focus();
+}
+
+$('p-grupo').addEventListener('click', () => { const g = grupoNuevo(); actual.contenido.grupos.push(g); cambio(); pintarEditor(g.id); });
+
+$('p-pegar').addEventListener('click', () => { $('f-pegar').reset(); $('g-cuenta').textContent = ''; $('d-pegar').showModal(); });
+$('g-texto').addEventListener('input', () => {
+  const g = leerLista($('g-texto').value);
+  $('g-cuenta').textContent = g.length ? `Se agregarán ${g.length} ${g.length === 1 ? 'grupo' : 'grupos'} y ${g.reduce((n, x) => n + x.tareas.length, 0)} ítems.` : '';
+});
+$('f-pegar').addEventListener('submit', (e) => { e.preventDefault(); agregarGrupos(leerLista($('g-texto').value)); $('d-pegar').close(); });
+
+$('p-copiar').addEventListener('click', async () => {
+  try { ({ pautas } = await pedir('GET', '/api/pautas')); } catch (x) { $('p-error').textContent = explicar(x); return; }
+  const otras = pautas.filter((p) => p.clave !== actual.clave && p.contenido.grupos.length);
+  $('k-origen').replaceChildren(
+    el('optgroup', { label: 'Plantillas' }, ...PLANTILLAS.map((p) => el('option', { value: `plantilla ${p.id}` }, p.nombre))),
+    ...(otras.length ? [el('optgroup', { label: 'Otros proyectos' }, ...otras.map((p) => el('option', { value: `pauta ${p.clave}` }, p.titulo)))] : []));
+  $('d-copiar').showModal();
+});
+$('f-copiar').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const [de, id] = $('k-origen').value.split(' ');
+  agregarGrupos(copiarGrupos(de === 'plantilla' ? PLANTILLAS.find((p) => p.id === id).grupos : pautas.find((p) => p.clave === id).contenido.grupos));
+  $('d-copiar').close();
+});
+function agregarGrupos(g) {
+  if (!g.length) return;
+  actual.contenido.grupos.push(...g);
+  cambio();
+  pintarEditor();
+}
+
+// En una pauta larga hay que decir cuál falta y llevar hasta ahí.
+function primeroSinNombre() {
+  for (const [i, g] of actual.contenido.grupos.entries()) {
+    if (!g.nombre.trim()) return { id: g.id, que: `El grupo ${i + 1}` };
+    const k = g.tareas.findIndex((t) => !t.nombre.trim());
+    if (k >= 0) return { id: g.tareas[k].id, que: `El ítem ${i + 1}.${k + 1}` };
+  }
+  return null;
+}
+
+async function accion(hacer, listo) {
+  if (ocupado) return;
+  ocupado = true;
+  $('p-error').textContent = '';
+  // Lo que se escriba mientras guarda se perdería al llegar la respuesta.
+  $('v-pauta').inert = true;
+  pintarBarra('Guardando…');
+  let texto = '';
+  let falta = null;
+  try {
+    await hacer();
+    texto = listo;
+  } catch (x) {
+    if (x.estado !== 401) $('p-error').textContent = explicar(x);
+    if (x.cuerpo?.errores?.includes('nombre')) falta = primeroSinNombre();
+  } finally {
+    ocupado = false;
+    $('v-pauta').inert = false;
+    pintarBarra(texto);
+  }
+  if (falta) {
+    $('p-error').textContent = `${falta.que} no tiene nombre.`;
+    $(`x-${falta.id}`)?.focus();
+  }
+}
+
+async function guardar() {
+  if (!cambios) return;
+  const { pauta } = await pedir('PUT', `/api/pautas/${encodeURIComponent(actual.clave)}`, {
+    version: actual.version, titulo: actual.titulo, lugar: actual.lugar, req: actual.req, contenido: actual.contenido,
+  });
+  actual = pauta;
+  cambios = false;
+  pintarEditor();
+}
+async function cambiarEstado(que) {
+  actual = (await pedir('POST', `/api/pautas/${encodeURIComponent(actual.clave)}/${que}`, { version: actual.version })).pauta;
+  pintarEditor();
+}
+$('p-guardar').addEventListener('click', () => accion(guardar, 'Guardado'));
+$('p-publicar').addEventListener('click', () => accion(async () => { await guardar(); await cambiarEstado('publicar'); }, 'Publicada: ya se ve en los celulares'));
+$('p-modalidad').addEventListener('click', () => accion(async () => {
+  await guardar();
+  abrirPauta((await pedir('POST', `/api/pautas/${encodeURIComponent(actual.clave)}/modalidad`, { contrato: !actual.esContrato })).pauta);
+}, 'Modalidad cambiada'));
+$('p-cerrar').addEventListener('click', () => {
+  const cerrar = actual.estado !== 'cerrada';
+  if (cerrar && !confirm(actual.esContrato ? 'No se podrán crear más ciclos hasta reabrirlo. ¿Cerrar el contrato?' : 'Deja de aparecer en los celulares sin quedar como entregado. Sus fotos y avances se conservan. ¿Cerrarlo?')) return;
+  accion(async () => { await guardar(); await cambiarEstado(cerrar ? 'cerrar' : 'reabrir'); }, cerrar ? 'Cerrado' : 'Reabierto');
+});
+
+// ---------- Avance y fotos ----------
+
+function pestana(cual) {
+  for (const p of ['pauta', 'ciclos', 'avance', 'informe']) {
+    $(`t-${p}`).setAttribute('aria-selected', String(p === cual));
+    $(`panel-${p}`).hidden = p !== cual;
+  }
+}
+$('t-pauta').addEventListener('click', () => pestana('pauta'));
+$('t-ciclos').addEventListener('click', () => { pestana('ciclos'); pintarCiclos(); });
+$('t-avance').addEventListener('click', () => { pestana('avance'); pintarAvance(); });
+$('t-informe').addEventListener('click', () => { pestana('informe'); pintarInforme(); });
+
+const imagenes = new Map();
+function ponerImagen(img, id, chica) {
+  const llave = `${id}${chica ? '?chica' : ''}`;
+  if (!imagenes.has(llave)) {
+    imagenes.set(llave, fetch(`${API}/api/fotos/${llave}`, { headers: { authorization: `Bearer ${sesion.token}` } })
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); })
+      .then((b) => URL.createObjectURL(b)));
+  }
+  imagenes.get(llave).then((u) => { img.src = u; }, () => { imagenes.delete(llave); img.alt = 'No se pudo cargar'; });
+}
+
+const enviarEvento = (evento) => pedir('PUT', `/api/eventos/${nuevoId()}`, { clave: actual.clave, t: new Date().toISOString(), ...evento });
+
+let fotoAbierta = null;
+function abrirFoto(f) {
+  fotoAbierta = f;
+  $('foto-grande').removeAttribute('src');
+  ponerImagen($('foto-grande'), f.id, false);
+  $('foto-pie').textContent = [MOMENTO[f.momento], f.autor, new Date(f.tomada).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short', hour12: false }), f.comentario,
+    f.rechazo && `Rechazada por ${f.rechazo.por}${f.rechazo.motivo ? `: ${f.rechazo.motivo}` : ''}`].filter(Boolean).join(' · ');
+  $('foto-url').hidden = !/^https:\/\//.test(f.url || '');
+  $('foto-url').href = f.url || '';
+  $('foto-error').textContent = '';
+  $('foto-motivo').value = '';
+  $('foto-motivo').hidden = Boolean(f.rechazo);
+  $('foto-rechazar').hidden = Boolean(f.rechazo);
+  $('foto-aceptar').hidden = !f.rechazo;
+  if (!$('d-foto').open) $('d-foto').showModal();
+}
+async function revisarFoto(estado) {
+  try {
+    await enviarEvento({ tipo: 'revision-foto', foto: fotoAbierta.id, estado, motivo: $('foto-motivo').value.trim() });
+    $('d-foto').close();
+    await pintarAvance();
+  } catch (x) {
+    $('foto-error').textContent = x.cuerpo && x.cuerpo.error === 'foto' ? 'El técnico eliminó esta foto.' : explicar(x);
+  }
+}
+$('foto-rechazar').addEventListener('click', () => revisarFoto('rechazada'));
+$('foto-aceptar').addEventListener('click', () => revisarFoto('aceptada'));
+
+function mosaico(fotos) {
+  return el('div', { className: 'fotos' }, ...fotos.map((f) => {
+    const img = el('img', { alt: '' });
+    ponerImagen(img, f.id, true);
+    return el('button', { type: 'button', className: f.rechazo ? 'foto-rechazada' : '', aria: `Ver foto de ${f.autor}`, onclick: () => abrirFoto(f) }, img,
+      el('span', {}, f.rechazo ? el('b', {}, 'Rechazada · ') : null, [MOMENTO[f.momento], f.autor].filter(Boolean).join(' · '), f.comentario ? el('br') : null, f.comentario || null));
+  }));
+}
+
+const FILTROS = [['', 'Todas'], ['por-revisar', 'Por revisar'], ['rechazada', 'Por corregir'], ['aprobada', 'Aprobadas']];
+let filtro = '';
+const escritos = new Map(); // comentarios a medio escribir: actualizar la vista no los borra
+let errorRevision = null; // { tarea, texto }
+
+async function revisar(tarea, estado, visto) {
+  const llave = `${actual.clave} ${tarea}`;
+  const comentario = (escritos.get(llave) || '').trim();
+  errorRevision = null;
+  if (estado === 'rechazada' && !comentario) {
+    errorRevision = { tarea, texto: 'Escribe qué hay que corregir: el técnico lo ve en su celular.' };
+  } else {
+    try {
+      await enviarEvento({ tipo: 'revision', tarea, estado, comentario: estado === 'pendiente' ? '' : comentario, visto });
+      escritos.delete(llave);
+    } catch (x) {
+      if (x.estado === 401) return;
+      errorRevision = { tarea, texto: explicar(x) };
+    }
+  }
+  await pintarAvance();
+  if (errorRevision) $(`r-${tarea}`)?.focus();
+}
+
+function controles(t, a, todas) {
+  const llave = `${actual.clave} ${t.id}`;
+  const revision = revisionDe(a);
+  const error = errorRevision && errorRevision.tarea === t.id ? el('div', { className: 'error' }, errorRevision.texto) : null;
+  if (revision === 'aprobada' || revision === 'rechazada') {
+    const despues = revision === 'aprobada' ? todas.filter((f) => f.recibida > a.revision.recibido).length : 0;
+    return el('div', {}, el('div', { className: 'nota-revision' }, `${revision === 'aprobada' ? 'Aprobada' : 'Rechazada'} por ${a.revision.por}${a.revision.comentario ? `: ${a.revision.comentario}` : ''}`),
+      despues ? el('div', { className: 'error' }, `${despues} ${despues === 1 ? 'foto llegó' : 'fotos llegaron'} después de aprobar.`) : null, error,
+      el('div', { className: 'revision' }, el('button', { type: 'button', textContent: 'Deshacer revisión', onclick: () => revisar(t.id, 'pendiente') })));
+  }
+  if (!revision && !todas.length) return error;
+  const comentario = el('input', { id: `r-${t.id}`, maxLength: 2000, value: escritos.get(llave) || '', placeholder: 'Comentario para el técnico (obligatorio si rechazas)', aria: `Comentario para ${t.nombre}` });
+  comentario.addEventListener('input', () => escritos.set(llave, comentario.value));
+  const boton = (texto, clase, estado) => {
+    const b = el('button', { type: 'button', className: clase, textContent: texto, onclick: () => {
+      b.disabled = true;
+      revisar(t.id, estado, { fotos: todas.length, marca: a.marca });
+    } });
+    return b;
+  };
+  return el('div', {}, a.corregida ? el('div', { className: 'nota-revision' }, el('b', {}, 'Corregida por el técnico. '), `Se le pidió: ${a.corregida}`) : null, error,
+    el('div', { className: 'revision' }, comentario, boton('Aprobar', 'aprobar', 'aprobada'), boton('Rechazar', 'rechazar', 'rechazada')));
+}
+
+let avancePintado = null; // la pauta que ya está en pantalla: al actualizarla no parpadea
+async function pedirAvance(clave) {
+  const [registro, { pauta }] = await Promise.all([
+    pedir('GET', `/api/proyectos/${encodeURIComponent(clave)}/registro`),
+    pedir('GET', `/api/pautas/${encodeURIComponent(clave)}`),
+  ]);
+  // La etapa de la cabecera sigue a lo que llega; lo que se esté editando no se toca.
+  if (actual && actual.clave === clave && !ocupado) {
+    Object.assign(actual, { avance: pauta.avance, informe: pauta.informe });
+    if (!cambios) pintarBarra();
+  }
+  return [registro, pauta];
+}
+
+// ---------- Preinforme ----------
+
+// Lo que lleva el informe si nadie escribe otra cosa.
+const PREDETERMINADOS = () => ({ rev: '1', fecha: hoy(), autor: sesion.persona.iniciales });
+const sinVacios = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
+const pendientesFicha = new Map(); // clave → lo escrito que el servicio aún no confirma
+let guardandoFicha = Promise.resolve();
+
+function guardarFicha(clave) {
+  guardandoFicha = guardandoFicha.catch(() => {}).then(async () => {
+    const propios = { ...pendientesFicha.get(clave) };
+    if (!Object.keys(propios).length) return null;
+    const { ficha } = await pedir('PUT', `/api/pautas/${encodeURIComponent(clave)}/ficha`, { propios });
+    const quedan = pendientesFicha.get(clave);
+    for (const c of Object.keys(propios)) if (quedan[c] === propios[c]) delete quedan[c];
+    return ficha;
+  });
+  return guardandoFicha;
+}
+const hoy = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+async function pintarInforme(aviso = null) {
+  const panel = $('panel-informe');
+  const { clave } = actual;
+  if (!aviso) panel.replaceChildren(el('p', { className: 'suave' }, 'Cargando…'));
+  let informe;
+  let ficha;
+  let registro;
+  let pauta;
+  try {
+    [registro, pauta] = await pedirAvance(clave);
+    ficha = pauta.ficha;
+    informe = armarInforme(pauta.contenido.grupos, pauta.avance, registro.fotos, registro.eventos);
+  } catch (x) {
+    panel.replaceChildren(el('p', { className: 'error' }, explicar(x)));
+    return;
+  }
+  if (!actual || actual.clave !== clave) return;
+  if (!pendientesFicha.has(clave)) pendientesFicha.set(clave, {});
+  const pendientes = pendientesFicha.get(clave);
+  const valores = { ...PREDETERMINADOS(), ...sinVacios(datosDeFicha(ficha, pendientes)) };
+  const fija = Boolean(pauta.avance.entrega);
+  const fuente = ficha.origen === 'contrato' ? 'el contrato' : 'Quempin';
+  const estadoFicha = el('span', { className: 'suave' });
+  estadoFicha.setAttribute('role', 'status');
+  const campoFicha = ([id, nombre]) => {
+    const origen = el('small', { className: 'suave' });
+    const largo = ['alcance', 'observaciones', 'equipos'].includes(id);
+    const i = id === 'mantenimiento' ? el('select', {}, el('option', { value: '' }, 'Sin indicar'), ...Object.entries(TIPOS_MANTENIMIENTO).map(([v, t]) => el('option', { value: v }, t)))
+      : el(largo ? 'textarea' : 'input', { value: valores[id] || '', maxLength: largo ? 4000 : 300, placeholder: id === 'tipo' ? TIPOS_INFORME[0] : '' });
+    if (largo) i.rows = 3;
+    if (id === 'fecha') i.type = 'date';
+    if (id === 'mantenimiento') i.value = valores[id] || '';
+    if (id === 'equipos') i.placeholder = 'M1 = Marmita 1, marca y modelo\nM2 = Marmita 2, marca y modelo';
+    i.disabled = fija && id !== 'factura'; // lo entregado no cambia; la factura llega después
+    const marcar = () => {
+      const propio = id in pendientes ? pendientes[id] : ficha.propios[id];
+      const base = ficha.base[id];
+      origen.textContent = !base ? '' : propio ? `Corregido aquí. En ${fuente}: ${base}` : ficha.origen === 'contrato' ? 'Del contrato' : 'De Quempin';
+    };
+    i.addEventListener('input', () => { pendientes[id] = i.value.trim(); marcar(); });
+    i.addEventListener('change', async () => {
+      if (!(id in pendientes)) return;
+      if (id === 'equipos') { i.value = escribirEquipos(leerEquipos(i.value)); pendientes[id] = i.value; }
+      if (pendientes[id] === ficha.base[id]) pendientes[id] = ''; // igual al original: no es una corrección
+      estadoFicha.className = 'suave';
+      estadoFicha.textContent = 'Guardando…';
+      try {
+        ficha = (await guardarFicha(clave)) || ficha;
+        estadoFicha.textContent = 'Guardado con el proyecto.';
+        if (!i.value.trim()) i.value = datosDeFicha(ficha, pendientes)[id];
+        marcar();
+        if (id === 'equipos') pintarEstados();
+      } catch (x) { estadoFicha.className = 'error'; estadoFicha.textContent = `No se guardó. ${explicar(x)}`; }
+    });
+    if (id === 'tipo') i.setAttribute('list', 'tipos-informe');
+    marcar();
+    return el('label', { className: largo ? 'fila-entera' : '' }, nombre, i, origen);
+  };
+  const cajaEstados = el('div');
+  const estadoEquipos = el('span', { className: 'suave' });
+  estadoEquipos.setAttribute('role', 'status');
+  async function guardarEstados(cambio) {
+    const junto = { ...pendientes.estados };
+    for (const [codigo, e] of Object.entries(cambio)) junto[codigo] = { ...junto[codigo], ...e };
+    pendientes.estados = junto;
+    estadoEquipos.className = 'suave';
+    estadoEquipos.textContent = 'Guardando…';
+    try {
+      ficha = (await guardarFicha(clave)) || ficha;
+      estadoEquipos.textContent = 'Guardado.';
+    } catch (x) { estadoEquipos.className = 'error'; estadoEquipos.textContent = `No se guardó. ${explicar(x)}`; }
+  }
+  function pintarEstados() {
+    if (pauta.esContrato) return;
+    const d = datosDeFicha(ficha, pendientes);
+    const equipos = leerEquipos(d.equipos);
+    const sinEstado = () => equipos.filter((e) => !datosDeFicha(ficha, pendientes).estados[e.codigo]?.estado);
+    cajaEstados.replaceChildren(...(equipos.length ? [
+      ...equipos.map((e) => {
+        const { estado = '', obs = '' } = d.estados[e.codigo] || {};
+        const s = el('select', { disabled: fija, onchange: () => guardarEstados({ [e.codigo]: { estado: s.value } }) },
+          el('option', { value: '' }, 'Falta indicar'), ...Object.entries(ESTADOS_EQUIPO).map(([v, t]) => el('option', { value: v }, t)));
+        s.value = estado;
+        s.setAttribute('aria-label', `Estado de ${e.codigo}`);
+        const o = el('input', { value: obs, maxLength: 500, disabled: fija, placeholder: 'Observación (opcional si quedó operativo)', aria: `Observación de ${e.codigo}`, onchange: () => guardarEstados({ [e.codigo]: { obs: o.value.trim() } }) });
+        return el('div', { className: 'equipo' }, el('b', {}, e.codigo), el('span', {}, e.nombre), s, o);
+      }),
+      el('div', { className: 'barra-revision' }, fija ? null : el('button', { type: 'button', onclick: async () => {
+        const faltan = sinEstado();
+        if (!faltan.length) return;
+        await guardarEstados(Object.fromEntries(faltan.map((e) => [e.codigo, { estado: 'operativo' }])));
+        pintarEstados();
+      } }, 'Marcar los que faltan como operativos'), estadoEquipos),
+    ] : [el('p', { className: 'suave' }, actual.contrato ? 'El contrato no tiene equipos. Agrégalos en «Datos del contrato» para llevar su estado y el historial.' : 'Agrega los equipos más arriba para indicar cómo quedó cada uno.')]));
+  }
+  const traer = el('button', { type: 'button', onclick: async () => {
+    traer.disabled = true;
+    estadoFicha.className = 'suave';
+    estadoFicha.textContent = 'Consultando a Quempin…';
+    try {
+      await pedir('POST', `/api/pautas/${encodeURIComponent(clave)}/ficha`);
+      if (actual && actual.clave === clave) await pintarInforme('Datos de Quempin actualizados. Se mantuvo lo corregido aquí.');
+    } catch (x) { estadoFicha.className = 'error'; estadoFicha.textContent = explicar(x); } finally { traer.disabled = false; }
+  } }, ficha.traida ? 'Actualizar desde Quempin' : 'Traer de Quempin');
+  const explicaFicha = ficha.origen === 'contrato' ? 'Vienen del contrato. Si corriges uno, el cambio vale solo para este ciclo.'
+    : !ficha.conectado ? 'Se guardan con el proyecto. Cuando se active la conexión con Quempin se llenarán con el N° de requerimiento.'
+      : !actual.req ? 'Se guardan con el proyecto. Ponle el N° de requerimiento para traerlos de Quempin.'
+        : 'Vienen de Quempin. Si corriges uno, vale lo que escribas; si lo borras, vuelve el de Quempin.';
+  const datosBase = [
+    el('datalist', { id: 'tipos-informe' }, ...TIPOS_INFORME.map((t) => el('option', { value: t }))),
+    el('div', { className: 'ficha' }, ...CAMPOS_FICHA.map(campoFicha)),
+    el('div', { className: 'barra-revision' }, ficha.conectado && actual.req ? traer : null, estadoFicha),
+  ];
+  if (pauta.esContrato) {
+    panel.replaceChildren(
+      el('p', { className: 'suave' }, 'Los ciclos de este contrato usan estos datos en su informe. El N° Doc. y la factura son de cada ciclo.'),
+      el('p', { className: 'suave' }, explicaFicha), ...datosBase);
+    return;
+  }
+
+  pintarEstados();
+  const cuantas = (n, una, varias) => `${n} ${n === 1 ? una : varias}`;
+  const nombreDe = (iniciales) => (registro.personas && registro.personas[iniciales]) || iniciales;
+  const estado = el('span', { className: 'suave' }, aviso || '');
+  estado.setAttribute('role', 'status');
+  const bajar = el('button', { type: 'button', className: 'principal', disabled: !informe.partidas, onclick: () => bajarInforme(clave, bajar, estado) }, 'Descargar Word');
+  const { entrega } = pauta.avance;
+  const tarde = entrega ? registro.fotos.filter((f) => f.recibida > entrega.t).length : 0;
+  const cambiar = async (que, pregunta) => {
+    if (cambios) { estado.className = 'error'; estado.textContent = 'Hay cambios sin guardar en la pauta. Guárdalos primero.'; return; }
+    if (!confirm(pregunta)) return;
+    try {
+      await guardarFicha(clave);
+      actual.version = pauta.version; // lo que se está viendo aquí
+      await cambiarEstado(que);
+      pintarBarra();
+      await pintarInforme(que === 'entregar' ? 'Informe entregado. Ya no aparece en los celulares.' : 'Informe reabierto. Vuelve a verse en los celulares.');
+    } catch (x) { estado.className = 'error'; estado.textContent = explicar(x); }
+  };
+  const entregar = el('button', { type: 'button', onclick: () => {
+    const falta = [
+      !datosDeFicha(ficha, pendientes).numero && 'no tiene N° Doc.',
+      leerEquipos(datosDeFicha(ficha, pendientes).equipos).some((e) => !datosDeFicha(ficha, pendientes).estados[e.codigo]?.estado) && 'hay equipos sin estado',
+      informe.fuera.length && `${cuantas(informe.fuera.length, 'partida queda', 'partidas quedan')} sin aprobar`,
+      informe.sinReporte.length && 'faltan reportes de terreno',
+    ].filter(Boolean);
+    cambiar('entregar', `${falta.length ? `Ojo: ${falta.join(', ')}.\n\n` : ''}Al marcarlo como entregado, la pauta sale de los celulares y la revisión queda fija. ¿Continuar?`);
+  } }, 'Marcar como entregado');
+  const reabrir = el('button', { type: 'button', onclick: () => cambiar('reabrir', 'La pauta vuelve a los celulares y se puede revisar de nuevo. ¿Reabrir el informe?') }, 'Reabrir informe');
+
+  panel.replaceChildren(...[
+    entrega ? el('div', { className: 'reporte' }, el('b', {}, `Entregado el ${fechaCorta(new Date(entrega.t).toLocaleDateString('sv'))} por ${nombreDe(entrega.por)}.`),
+      valores.factura ? ` Factura ${valores.factura}.` : ' Falta el N° de factura.',
+      tarde ? el('p', { className: 'error' }, `${cuantas(tarde, 'foto llegó', 'fotos llegaron')} después de entregarlo. Reábrelo si hay que incluirlas.`) : null) : null,
+    el('p', {}, el('b', {}, `Entran ${cuantas(informe.partidas, 'partida aprobada', 'partidas aprobadas')} y ${cuantas(informe.fotos.length, 'foto', 'fotos')}.`), ' Las fotos rechazadas no se incluyen.'),
+    informe.fuera.length ? el('details', { className: 'reporte', open: informe.fuera.length <= 6 }, el('summary', {}, el('b', {}, `Quedan fuera ${cuantas(informe.fuera.length, 'partida', 'partidas')} sin aprobar`)),
+      el('ul', {}, ...informe.fuera.map((t) => el('li', {}, `${t.numero} ${t.nombre}: ${t.motivo}`)))) : null,
+    el('h3', {}, 'Jornadas que reúne'),
+    ...(informe.jornadas.length ? informe.jornadas.map((j) => el('div', { className: 'jornada' }, el('b', {}, fechaCorta(j.visita)), el('span', {}, j.quienes.map(nombreDe).join(', ')),
+      el('span', { className: 'suave' }, j.partidas.length ? `Tareas ${j.partidas.join(', ')}` : 'Sin fotos aprobadas'),
+      ...j.notas.map((n) => el('p', { className: 'suave' }, `${nombreDe(n.por)} comenta: ${n.nota}`)))) : [el('p', { className: 'suave' }, 'Todavía no hay reportes ni fotos aprobadas.')]),
+    informe.sinReporte.length ? el('p', { className: 'error' }, `Hay fotos sin su reporte enviado: ${informe.sinReporte.map((s) => `${nombreDe(s.por)}, ${fechaCorta(s.visita)}`).join('; ')}.`) : null,
+    el('h3', {}, actual.contrato ? 'Datos del contrato' : 'Datos del requerimiento'),
+    el('p', { className: 'suave' }, explicaFicha),
+    ...datosBase,
+    el('h3', {}, 'Estado de los equipos al terminar'),
+    cajaEstados,
+    el('h3', {}, 'Este informe'),
+    el('p', { className: 'suave' }, 'Lo que quede en blanco sale marcado en amarillo en el Word. El N° de factura no se imprime: sirve para el seguimiento.'),
+    el('div', { className: 'ficha' }, ...CAMPOS_INFORME.map(campoFicha)),
+    el('div', { className: 'barra-revision' }, bajar, entrega ? reabrir : pauta.publicada ? entregar : null, estado),
+    ...informe.grupos.filter((g) => g.tareas.length).flatMap((g) => [
+      el('h3', {}, `${g.numero} ${g.nombre}`),
+      ...g.tareas.map((t) => el('div', { className: 'fila-avance' },
+        el('div', {}, el('b', {}, t.numero), el('span', {}, t.nombre)),
+        el('div', { className: 'suave' }, t.descripcion || (t.noAplica ? t.observacion : 'Sin comentarios: habrá que describir lo realizado en el Word')),
+        ...t.pares.map((par) => el('div', { className: 'par' }, ...par.map((f) => {
+          const img = el('img', { alt: '', loading: 'lazy' });
+          ponerImagen(img, f.id, true);
+          return el('figure', {}, img, el('figcaption', {}, [MOMENTO[f.momento], fechaCorta(f.visita), f.autor].filter(Boolean).join(' · ')));
+        }))))),
+    ]),
+  ].filter(Boolean));
+}
+
+// 1280 px alcanzan para imprimir a 13 cm, y un informe con cien fotos sigue pudiendo ir por correo.
+async function fotoParaWord(id) {
+  const r = await fetch(`${API}/api/fotos/${id}`, { headers: { authorization: `Bearer ${sesion.token}` } });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return aJpeg(await createImageBitmap(await r.blob()), 1280);
+}
+async function aJpeg(mapa, tope) {
+  const escala = Math.min(1, tope / Math.max(mapa.width, mapa.height));
+  const lienzo = el('canvas', { width: Math.round(mapa.width * escala), height: Math.round(mapa.height * escala) });
+  lienzo.getContext('2d').drawImage(mapa, 0, 0, lienzo.width, lienzo.height);
+  mapa.close();
+  const blob = await new Promise((si) => lienzo.toBlob(si, 'image/jpeg', 0.82));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), ancho: lienzo.width, alto: lienzo.height };
+}
+async function leerLogo() {
+  const r = await fetch('logo.png');
+  if (!r.ok) throw new Error('logo');
+  const blob = await r.blob();
+  const mapa = await createImageBitmap(blob);
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), ancho: mapa.width, alto: mapa.height };
+}
+
+async function bajarInforme(clave, boton, estado) {
+  boton.disabled = true;
+  estado.className = 'suave';
+  estado.textContent = 'Preparando…';
+  try {
+    // Se vuelve a pedir: entre la vista previa y ahora alguien pudo rechazar una partida.
+    await guardarFicha(clave).catch(() => {}); // si falla, igual va al Word lo que se ve en pantalla
+    const [[registro, pauta], logo] = await Promise.all([pedirAvance(clave), leerLogo()]);
+    const informe = armarInforme(pauta.contenido.grupos, pauta.avance, registro.fotos, registro.eventos);
+    if (!informe.partidas) { await pintarInforme('Ya no quedan partidas aprobadas.'); return; }
+    const fotos = new Map();
+    const cola = [...informe.fotos];
+    let hechas = 0;
+    let malas = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let f = cola.shift(); f; f = cola.shift()) {
+        try { fotos.set(f.id, await fotoParaWord(f.id)); } catch { malas++; }
+        estado.textContent = `Reuniendo fotos: ${++hechas} de ${informe.fotos.length}`;
+      }
+    }));
+    const d = { ...PREDETERMINADOS(), tipo: TIPOS_INFORME[0], ...sinVacios(datosDeFicha(pauta.ficha, pendientesFicha.get(clave))), personas: registro.personas, ciclo: pauta.contrato ? pauta.titulo : '' };
+    if (pauta.contrato) d.historial = historialHasta(pauta.historial, clave, d, informe.jornadas.at(-1)?.visita, pauta.titulo);
+    const titulo = pauta.contrato ? pauta.contrato.titulo : pauta.titulo;
+    const bytes = crearDocx(informe, d, titulo, fotos, logo);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    const nombre = [d.numero, titulo.slice(0, 80), d.ciclo].filter(Boolean).join(' ').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+    el('a', { href: url, download: `Preinforme ${nombre} ${d.fecha}.docx` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (actual && actual.clave === clave) {
+      await pintarInforme(malas ? `Descargado, pero ${malas === 1 ? 'una foto no se pudo cargar: está señalada' : `${malas} fotos no se pudieron cargar: están señaladas`} en el Word.` : 'Word descargado.');
+    }
+  } catch (x) {
+    estado.className = 'error';
+    estado.textContent = explicar(x);
+  } finally { boton.disabled = false; }
+}
+
+// ---------- Ciclos de un contrato ----------
+
+function pintarCiclos() {
+  const ciclos = [...actual.ciclos].sort((a, b) => b.mes.localeCompare(a.mes) || b.creado.localeCompare(a.creado));
+  const nuevo = el('button', { type: 'button', className: 'principal', textContent: 'Nuevo ciclo', disabled: actual.estado === 'cerrada', onclick: abrirCicloNuevo });
+  const hayTareas = actual.contenido.grupos.some((g) => g.tareas.length);
+  $('panel-ciclos').replaceChildren(
+    el('div', { className: 'herramientas' }, nuevo, el('span', { className: 'suave' }, 'Cada ciclo tiene su propia pauta, su informe y su factura.')),
+    ciclos.length ? el('div', { className: 'tabla-caja' }, el('table', {},
+      el('thead', {}, el('tr', {}, ...['Ciclo', 'Estado', 'Avance', 'N° Doc.', 'Factura', 'Último reporte'].map((t) => el('th', {}, t)))),
+      el('tbody', {}, ...ciclos.map((c) => {
+        const r = resumenDe(c);
+        return el('tr', {},
+          el('td', {}, el('a', { href: `#/p/${encodeURIComponent(c.clave)}` }, c.titulo), c.titulo === nombreMes(c.mes) ? null : el('small', {}, nombreMes(c.mes))),
+          el('td', {}, chapaEtapa(c, r)),
+          el('td', { className: 'num' }, r.total ? `${r.realizadas} de ${r.total} (${r.porcentaje} %)` : '—'),
+          el('td', {}, c.informe.numero || '—'), el('td', {}, c.informe.factura || '—'),
+          el('td', {}, c.avance.reporte ? `${fechaCorta(c.avance.reporte.visita)} · ${c.avance.reporte.por}` : '—'));
+      })))) : el('p', { className: 'vacio' }, hayTareas ? 'Todavía no hay ciclos. Crea el primero con «Nuevo ciclo».' : 'Primero arma el programa: qué se revisa en este contrato y cada cuánto. Después crea aquí cada ciclo.'));
+}
+
+let nombrePuesto = '';
+function abrirCicloNuevo() {
+  if (cambios) { pestana('pauta'); $('p-error').textContent = 'Guarda el programa antes de crear un ciclo.'; return; }
+  $('m-ciclo').textContent = '';
+  $('y-mes').value = hoy().slice(0, 7);
+  $('y-nombre').value = '';
+  nombrePuesto = '';
+  proponerCiclo();
+  $('d-ciclo').showModal();
+}
+function proponerCiclo() {
+  const mes = $('y-mes').value;
+  if (!/^\d{4}-\d{2}$/.test(mes)) return;
+  if (!$('y-nombre').value || $('y-nombre').value === nombrePuesto) { nombrePuesto = nombreMes(mes); $('y-nombre').value = nombrePuesto; }
+  const toca = tareasQueTocan(actual.contenido.grupos, actual.ciclos, mes);
+  $('y-tareas').replaceChildren(...actual.contenido.grupos.filter((g) => g.tareas.length).map((g) => {
+    const casillas = g.tareas.map((t) => el('input', { type: 'checkbox', value: t.id, checked: toca.get(t.id).toca }));
+    const todas = el('input', { type: 'checkbox', className: 'del-grupo' });
+    const revisar = () => {
+      const n = casillas.filter((c) => c.checked).length;
+      todas.checked = n === casillas.length;
+      todas.indeterminate = n > 0 && n < casillas.length;
+      contarCiclo();
+    };
+    todas.addEventListener('change', () => { for (const c of casillas) c.checked = todas.checked; contarCiclo(); });
+    for (const c of casillas) c.addEventListener('change', revisar);
+    const caja = el('fieldset', {}, el('label', { className: 'casilla' }, todas, el('b', {}, g.nombre)),
+      ...g.tareas.map((t, k) => {
+        const x = toca.get(t.id);
+        return el('label', { className: 'casilla' }, casillas[k], el('span', {}, t.nombre, el('small', { className: 'suave' }, ` ${NOMBRE_CADA[x.cada]}${x.ultimo ? ` · última vez: ${nombreMes(x.ultimo)}` : ''}`)));
+      }));
+    const n = casillas.filter((c) => c.checked).length;
+    todas.checked = n === casillas.length;
+    todas.indeterminate = n > 0 && n < casillas.length;
+    return caja;
+  }));
+  contarCiclo();
+}
+const elegidasCiclo = () => [...document.querySelectorAll('#y-tareas input:checked:not(.del-grupo)')].map((c) => c.value);
+function contarCiclo() {
+  const n = elegidasCiclo().length;
+  $('y-cuenta').textContent = n ? `${n} ${n === 1 ? 'tarea entra' : 'tareas entran'} en este ciclo.` : 'Sin tareas del programa: podrás agregarlas en la pauta del ciclo, por ejemplo para una visita correctiva.';
+}
+$('y-mes').addEventListener('change', proponerCiclo);
+$('f-ciclo').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const boton = e.submitter;
+  boton.disabled = true;
+  try {
+    const { pauta } = await pedir('POST', `/api/pautas/${encodeURIComponent(actual.clave)}/ciclos`, { nombre: $('y-nombre').value, mes: $('y-mes').value, tareas: elegidasCiclo() });
+    $('d-ciclo').close();
+    location.hash = `#/p/${encodeURIComponent(pauta.clave)}`;
+  } catch (x) { $('m-ciclo').textContent = explicar(x); } finally { boton.disabled = false; }
+});
+
+async function pintarAvance() {
+  const panel = $('panel-avance');
+  const { clave } = actual;
+  if (avancePintado !== clave) panel.replaceChildren(el('p', { className: 'suave' }, 'Cargando…'));
+  let registro;
+  let pauta;
+  try {
+    [registro, pauta] = await pedirAvance(clave);
+  } catch (x) {
+    avancePintado = null;
+    panel.replaceChildren(el('p', { className: 'error' }, explicar(x)));
+    return;
+  }
+  if (!actual || actual.clave !== clave) return;
+  avancePintado = clave;
+  const { grupos } = pauta.contenido;
+  const avance = (id) => avanceTarea(pauta.avance, id);
+  const r = resumir(grupos, avance);
+  const cuantos = { '': r.total + r.noAplica, 'por-revisar': r.porRevisar, rechazada: r.porCorregir, aprobada: r.aprobadas };
+  const conocidas = new Set(grupos.flatMap((g) => g.tareas.map((t) => t.id)));
+  const sueltas = registro.fotos.filter((f) => !conocidas.has(f.tarea));
+  const reportes = registro.eventos.filter((e) => e.tipo === 'reporte').reverse();
+  const fila = (t, numero) => {
+    const a = avance(t.id);
+    const revision = revisionDe(a);
+    const todas = registro.fotos.filter((f) => f.tarea === t.id);
+    return el('div', { className: 'fila-avance' },
+      el('div', {}, el('b', {}, numero), el('span', {}, t.nombre),
+        el('span', { className: `chapa ${revision || 'sin-marca'}` }, REVISION[revision] || (todas.length ? 'En curso' : 'Pendiente'))),
+      a.por && a.estado !== 'pendiente' ? el('div', { className: 'suave' }, `${a.estado === 'no-aplica' ? `No aplica: ${a.motivo}` : 'Realizada'} · ${a.por}`) : null,
+      a.fotos < t.fotosMin && a.estado === 'realizada' ? el('div', { className: 'error' }, `Tiene ${a.fotos} de ${t.fotosMin} fotos pedidas`) : null,
+      mosaico(todas), pauta.avance.entrega ? null : controles(t, a, todas));
+  };
+  const secciones = grupos.map((g, i) => [g, i, g.tareas.map((t, k) => [t, `${i + 1}.${k + 1}`]).filter(([t]) => !filtro || revisionDe(avance(t.id)) === filtro)]).filter(([, , ts]) => ts.length);
+  panel.replaceChildren(...[
+    el('p', {}, el('b', {}, `${r.realizadas} de ${r.total} ítems realizados (${r.porcentaje} %)`),
+      ` · ${registro.fotos.length} fotos`, r.faltanFotos ? ` · ${r.faltanFotos} realizados con menos fotos de las pedidas` : ''),
+    pauta.avance.entrega ? el('p', { className: 'reporte' }, 'El informe ya se entregó: la revisión queda fija. Para cambiarla, reábrelo en «Preinforme».') : null,
+    el('h3', {}, 'Reportes de cada jornada'),
+    ...(reportes.length ? reportes.map((x) => {
+      const deEseDia = registro.fotos.filter((f) => f.visita === x.visita && f.autor === x.por);
+      const despues = deEseDia.filter((f) => f.recibida > x.recibido).length;
+      return el('div', { className: 'reporte' }, el('b', {}, `${fechaCorta(x.visita)} · ${(registro.personas && registro.personas[x.por]) || x.por}`),
+        ` · ${deEseDia.length} ${deEseDia.length === 1 ? 'foto' : 'fotos'}`, despues ? ` (${despues} ${despues === 1 ? 'llegó' : 'llegaron'} después del reporte)` : '',
+        x.nota ? el('p', {}, x.nota) : null);
+    }) : [el('p', { className: 'suave' }, 'Todavía no llega ningún reporte.')]),
+    el('h3', {}, 'Partidas'),
+    el('div', { className: 'barra-revision' }, ...FILTROS.map(([f, nombre]) => {
+      const b = el('button', { type: 'button', textContent: `${nombre} (${cuantos[f]})`, onclick: () => { filtro = f; pintarAvance(); } });
+      b.setAttribute('aria-pressed', String(f === filtro));
+      return b;
+    }), el('span', { className: 'empuja' }), el('button', { type: 'button', textContent: 'Actualizar', onclick: () => { errorRevision = null; pintarAvance(); } })),
+    ...(secciones.length ? secciones.flatMap(([g, i, ts]) => [el('h3', {}, `${i + 1} ${g.nombre}`), ...ts.map(([t, n]) => fila(t, n))])
+      : [el('p', { className: 'vacio' }, 'No hay partidas en este estado.')]),
+    ...(sueltas.length && !filtro ? [el('h3', {}, 'Fotos sin ítem'), mosaico(sueltas)] : []),
+  ].filter(Boolean));
+}
+
+if (sesion && new Date(sesion.vence) > new Date()) entrar();
+else { sesion = null; ver('ingreso'); }

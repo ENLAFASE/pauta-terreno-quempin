@@ -1,0 +1,69 @@
+# Pautas, avances y reportes
+
+(2026-12-28) Primera versión de la pauta: la oficina la crea y publica, y cualquier usuario de la app la ve y reporta. Solo probada en el PC; falta desplegarla.
+
+## Probar en el PC
+
+```bash
+npm run local
+```
+
+- Oficina: <http://localhost:5173/app/oficina/>, `oficina` / `oficina12345` (o `jefa` / `jefa12345`, administradora).
+- App: <http://localhost:5173/app/>, `prueba` / `prueba12345` (o `otra` / `otra12345`).
+- Es el servicio de verdad con una base local. Lo único falso es SharePoint: las fotos quedan en `.simulador/sharepoint/`.
+- `npm run local -- --limpio` borra lo hecho y vuelve a los proyectos de ejemplo.
+
+## Dónde vive cada cosa
+
+| Qué | Dónde |
+|---|---|
+| Cuentas, pautas, registro de fotos, avances y reportes | D1 (`servicio/esquema.sql`) |
+| Las imágenes | SharePoint: `<CARPETA_BASE>/<clave>/<AAAA-MM-DD>/` |
+| Lo que aún no sube y la copia para ver sin señal | IndexedDB del celular (`app/cola.js`) |
+
+## Reglas
+
+- **La pauta es del proyecto, no de la persona.** Nadie necesita estar asignado.
+- **Borrador y publicado son copias distintas.** Lo que edita la oficina no llega a los celulares hasta «Publicar».
+- **La clave no cambia nunca** (`req:<N°>` o `pau:<id>`). El N° puede llegar después: va en la columna `req`.
+- **El id de una tarea tampoco cambia.** El número que se ve (1.1) sale de la posición. No se puede quitar una tarea con fotos o avances.
+- **Avance:** realizadas sobre las que aplican, todas con el mismo peso. Vale la última marca, por la hora en que se hizo.
+- **Un reporte espera** a que suban las fotos de ese proyecto que hay en el mismo celular.
+
+## Recorrido del técnico (pedido de Enzo, 2026-12-28)
+
+Entrar → elegir proyecto → elegir tarea → fotos → volver y repetir → enviar el reporte. Reglas para no romperlo:
+
+- **Una acción principal por pantalla,** en la barra de abajo. Dentro de un proyecto, la cabecera es solo el botón «Volver a…», con texto.
+- **«Tarea realizada» marca y devuelve a la pauta,** que queda en la tarea recién reportada.
+- **El momento y el comentario son de cada foto** y son opcionales. La foto se guarda y sube sin esperar esa elección. Si ya subió, el cambio viaja como un evento `foto` con solo los campos que cambiaron.
+- **Solo quien tomó la foto** (o un ingeniero, por el servicio) puede cambiar esos datos.
+- «Volver» retrocede en el historial, para que el botón atrás del teléfono no reabra tareas ya cerradas.
+
+## Eliminar fotos y revisar partidas (2026-12-28)
+
+- **Eliminar:** quien tomó la foto puede hacerlo hasta que **su** reporte de ese día llega a la oficina. La imagen va a la papelera de SharePoint y queda registrado quién la eliminó. Si se elimina mientras viaja, no revive.
+- **Con el reporte enviado, solo la oficina la rechaza.** Una foto rechazada se conserva, pero no cuenta para las fotos pedidas.
+- **Una foto tomada después del reporte** se puede eliminar hasta que se envíe otro.
+- **Revisión por partida:** aprobar (comentario opcional) o rechazar (comentario obligatorio). La puede hacer cualquier ingeniero o administrador, y se puede deshacer.
+- **Un rechazo reabre la tarea** en el celular. «Ya la corregí» la devuelve a «Por revisar». Esa marca lleva en `vio` la revisión que el técnico tenía a la vista: una marca hecha sin señal, sin haber visto el rechazo, no lo tapa.
+- **Aprobar exige haber visto lo último.** Si llegó otra foto o cambió la marca, el servicio responde `cambio` y hay que mirar de nuevo.
+
+## Preinforme en Word (2026-12-28)
+
+- **Entra solo lo aprobado,** sin las fotos rechazadas. La pestaña «Preinforme» lista las partidas que quedan fuera y por qué. Los porcentajes se calculan sobre todas las partidas, salvo las aprobadas como «no aplica».
+- **Las fotos van en pares:** la de antes a la izquierda y la de después a la derecha. Las demás, en el orden en que se tomaron. El pie lleva momento, fecha y comentario; los comentarios forman también la descripción de la tarea.
+- **Lo que falta sale en amarillo** (N° Doc., RUT, contacto, equipos entregados). El índice se crea en Word: clic derecho, «Actualizar campos».
+- **Los datos del requerimiento** (cliente, tipo de informe, N° Doc.) se guardan con el proyecto y vienen de Quempin con el N° de requerimiento: ver [quempin.md](quempin.md). Revisión, fecha, autor, observaciones y factura son de cada informe y también se guardan. Una pauta es un informe: ver [ciclos.md](ciclos.md).
+- El documento se arma en el navegador (`app/oficina/informe.js`), sin dependencias y sin usar la plantilla oficial, que trae datos de un cliente. Si cambia el formato oficial, se cambia ahí.
+- El Word se descarga; todavía no se sube a la carpeta del proyecto.
+
+## Antes de desplegar
+
+1. Aplicar `servicio/esquema.sql` a la base remota (solo agrega tablas; sin `fichas`, `contratos` y `ciclos` la web de oficina no abre proyectos).
+2. `npm run desplegar`, y **después** publicar la app: la app nueva necesita las rutas nuevas.
+3. Decidir cada cuánto se guarda el respaldo. Hoy es un botón de la web, solo para administradores (`GET /api/respaldo`).
+
+## Todavía no está
+
+Subir el preinforme a la carpeta del proyecto, historial de mantenimiento y certificados en el Word, recintos y equipos, periodicidad, «en nombre de», carpetas reales de cada proyecto, copia para el Portal y entrada con la cuenta Microsoft de QUEMPIN.

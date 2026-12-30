@@ -1,4 +1,4 @@
-// Servicio de terreno (fase 0): cuentas propias y subida de fotos a SharePoint.
+// Servicio de terreno: cuentas propias, pautas y avances (D1) y fotos (SharePoint).
 // Diseño: 2026-10-28-diseno-app-registro-fotografico.md, §4.3.
 
 import { respuesta, listaOrigenes, cabecerasCors, leerJson } from './http.js';
@@ -7,11 +7,13 @@ import {
   hashClave, iguales, nuevaSal, nuevoToken, sha256, sumarDias,
   normalizarUsuario, validarClaveNueva, datosPublicos,
 } from './cuentas.js';
-import { leerRegistro, validarRegistro, rutaFoto, camposLista, esJpeg, MAX_BYTES } from './registro.js';
-import { subirArchivo, agregarFila, ErrorGraph } from './graph.js';
+import { leerRegistro, validarRegistro, rutaFoto, filaFoto, esJpeg, MAX_BYTES } from './registro.js';
+import { subirArchivo, leerImagen, ErrorGraph } from './graph.js';
+import { exportar } from './exportar.js';
+import { rutaPautas, existePauta, fueEliminada } from './pautas.js';
 
 // Sin «export»: Workers trata cada export del archivo de entrada como un manejador.
-const VERSION = 'fase0-2026-11-10';
+const VERSION = 'quempin-2026-12-30';
 
 export default {
   async fetch(req, env) {
@@ -35,6 +37,8 @@ async function despachar(req, env, url) {
   if (req.method === 'GET' && ruta === '/api/salud') return respuesta({ ok: true, version: VERSION });
   if (req.method === 'POST' && ruta === '/api/sesion') return iniciarSesion(req, env);
 
+  if (req.method === 'GET' && ruta === '/api/export') return exportar(req, env); // con su propio token, sin sesión
+
   const sesion = await sesionDe(req, env);
   if (!sesion) return respuesta({ error: 'sesion' }, 401);
 
@@ -43,6 +47,9 @@ async function despachar(req, env, url) {
   if (req.method === 'POST' && ruta === '/api/clave') return cambiarClave(req, env, sesion);
   const foto = /^\/api\/fotos\/([0-9a-f-]{36})$/.exec(ruta);
   if (req.method === 'PUT' && foto) return subirFoto(req, env, foto[1], sesion);
+  if (req.method === 'GET' && foto) return verFoto(env, foto[1], url.searchParams.has('chica'));
+  const dePautas = await rutaPautas(req, env, ruta, sesion);
+  if (dePautas) return dePautas;
   return respuesta({ error: 'no-existe' }, 404);
 }
 
@@ -138,8 +145,28 @@ async function subirFoto(req, env, id, sesion) {
   if (!bytes.length || bytes.length > MAX_BYTES) return respuesta({ error: 'tamano' }, 413);
   if (!esJpeg(bytes)) return respuesta({ error: 'formato' }, 415);
 
+  // Un reintento de una foto que ya llegó no vuelve a SharePoint.
+  if (await env.DB.prepare('SELECT 1 FROM fotos WHERE id = ?').bind(id).first()) return respuesta({ ok: true, archivo: 'existia' });
+  // Se eliminó en el celular mientras viajaba: no revive.
+  if (await fueEliminada(env, id)) return respuesta({ ok: true, archivo: 'eliminada' });
+  // Una tarea que ya no existe no es motivo para rechazar la foto; un proyecto desconocido, sí.
+  if (!r.clave.startsWith('prueba:') && !(await existePauta(env, r.clave))) return respuesta({ error: 'proyecto' }, 404);
+
   const { carpeta, nombre } = rutaFoto(env.CARPETA_BASE, r, sesion.iniciales);
   const archivo = await subirArchivo(env, carpeta, nombre, bytes);
-  const fila = await agregarFila(env, camposLista(r, sesion, archivo));
-  return respuesta({ ok: true, archivo: archivo.estado, fila: fila.estado, url: archivo.url });
+  const fila = filaFoto(r, sesion, archivo);
+  const campos = Object.keys(fila);
+  await env.DB.prepare(
+    `INSERT INTO fotos (${campos.join(', ')}) VALUES (${campos.map(() => '?').join(', ')}) ON CONFLICT (id) DO NOTHING`,
+  ).bind(...Object.values(fila)).run();
+  return respuesta({ ok: true, archivo: archivo.estado });
+}
+
+async function verFoto(env, id, chica) {
+  const f = await env.DB.prepare('SELECT archivo FROM fotos WHERE id = ?').bind(id).first();
+  if (!f) return respuesta({ error: 'no-existe' }, 404);
+  const r = await leerImagen(env, f.archivo, chica);
+  return new Response(r.body, {
+    headers: { 'content-type': r.headers.get('content-type') || 'image/jpeg', 'cache-control': 'private, max-age=86400' },
+  });
 }

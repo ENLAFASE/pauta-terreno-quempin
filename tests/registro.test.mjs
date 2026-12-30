@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { leerRegistro, validarRegistro, rutaFoto, camposLista, esJpeg } from '../servicio/src/registro.js';
+import { leerRegistro, validarRegistro, rutaFoto, filaFoto, esJpeg } from '../servicio/src/registro.js';
 import {
   codificarRegistro, isoLocal, medidasReducidas, nuevoId, decidirTrasSubida, textoPendientes,
 } from '../app/util.js';
@@ -26,6 +26,7 @@ test('el registro que codifica la app lo lee el servicio, con tildes y eñes', (
 test('validarRegistro acepta uno bueno y nombra cada campo malo', () => {
   const ahora = new Date('2026-11-09T14:00:00Z');
   assert.deepEqual(validarRegistro(valido(), ahora), []);
+  assert.deepEqual(validarRegistro({ ...valido(), momento: undefined }, ahora), []);
   const malo = { ...valido(), id: 'x', tomada: '09-11-2026', momento: 'luego', origen: 'web', dispositivo: 'a', clave: 'sin-tipo' };
   assert.deepEqual(validarRegistro(malo, ahora), ['id', 'tomada', 'momento', 'origen', 'dispositivo', 'clave']);
   assert.deepEqual(validarRegistro({ ...valido(), comentario: 'x'.repeat(2001) }, ahora), ['comentario']);
@@ -34,21 +35,23 @@ test('validarRegistro acepta uno bueno y nombra cada campo malo', () => {
   assert.deepEqual(validarRegistro({ ...valido(), clave: 'tag:../../x' }, ahora), ['clave']);
 });
 
-test('rutaFoto: carpeta por día y nombre fijo con la hora local', () => {
+test('rutaFoto: carpeta por proyecto y día y nombre fijo con la hora local', () => {
   const { carpeta, nombre } = rutaFoto('0 Prueba app terreno', valido(), 'EV');
-  assert.equal(carpeta, '0 Prueba app terreno/2026-11-09');
+  assert.equal(carpeta, '0 Prueba app terreno/prueba-fase0/2026-11-09');
   assert.equal(nombre, '20261109-101530_EV_3f2a9c1e-7b4d-4e2a-9f10-1a2b3c4d5e6f.jpg');
   assert.equal(rutaFoto('x', valido(), 'x-emerson').nombre.split('_')[1], 'x-emerson');
   assert.equal(rutaFoto('x', valido(), '../EV').nombre.split('_')[1], 'EV');
 });
 
-test('camposLista usa la persona de la sesión, no lo que diga el celular', () => {
-  const c = camposLista({ ...valido(), autor: 'NB' }, { iniciales: 'EV' }, { id: 'abc' });
+test('filaFoto usa la persona de la sesión, no lo que diga el celular', () => {
+  const c = filaFoto({ ...valido(), tarea: 'tareaa1', autor: 'NB' }, { iniciales: 'EV' }, { id: 'abc', url: 'u' });
   assert.equal(c.autor, 'EV');
-  assert.equal(c.idRegistro, valido().id);
+  assert.equal(c.id, valido().id);
+  assert.equal(c.tarea, 'tareaa1');
   assert.equal(c.visita, '2026-11-09');
   assert.equal(c.tomada, '2026-11-09T13:15:30.000Z');
   assert.equal(c.archivo, 'abc');
+  assert.deepEqual(validarRegistro({ ...valido(), tarea: '../x' }, new Date('2026-11-09T14:00:00Z')), ['tarea']);
 });
 
 test('esJpeg', () => {

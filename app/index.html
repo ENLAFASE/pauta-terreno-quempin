@@ -15,10 +15,17 @@
 </head>
 <body>
   <header class="cabecera">
-    <span class="marca">QUEMPIN <b>Terreno</b></span>
+    <a id="atras" class="volver" href="#/" hidden></a>
+    <span id="marca" class="marca">QUEMPIN <b>Terreno</b></span>
     <span id="quien" class="quien"></span>
     <button id="salir" class="boton-texto" type="button" hidden>Salir</button>
   </header>
+
+  <nav id="pasos" class="pasos" aria-label="Pasos" hidden>
+    <a id="paso-1"><b>1</b> Proyecto</a>
+    <a id="paso-2"><b>2</b> Tareas</a>
+    <a id="paso-3"><b>3</b> Reporte</a>
+  </nav>
 
   <main>
     <section id="pantalla-ingreso" hidden>
@@ -44,31 +51,81 @@
       </form>
     </section>
 
-    <section id="pantalla-fotos" hidden>
-      <div id="estado" class="estado" role="status" aria-live="polite"></div>
+    <a id="estado" class="estado" href="#/telefono" role="status" aria-live="polite" hidden></a>
+
+    <section id="pantalla-proyectos" hidden>
       <p id="aviso-clave" class="aviso" hidden></p>
+      <h1>¿En qué proyecto trabajas?</h1>
+      <input id="buscar" class="buscar" type="search" placeholder="Buscar por nombre, lugar o N°" aria-label="Buscar proyecto">
+      <div id="proyectos"></div>
+      <p id="actualizado" class="nota"></p>
+      <button id="actualizar" class="boton secundario" type="button">Actualizar</button>
+    </section>
 
-      <fieldset class="momentos">
-        <legend>Momento</legend>
-        <button type="button" data-momento="antes">Antes</button>
-        <button type="button" data-momento="durante">Durante</button>
-        <button type="button" data-momento="despues">Después</button>
-        <button type="button" data-momento="otro">Otro</button>
-      </fieldset>
+    <section id="pantalla-proyecto" class="con-pie" hidden>
+      <h1 id="proy-titulo"></h1>
+      <p id="proy-ciclo" class="ciclo" hidden></p>
+      <p id="proy-lugar" class="nota"></p>
+      <div class="avance"><div class="barra"><span id="proy-barra"></span></div><b id="proy-texto"></b></div>
+      <button id="proy-corregir" class="aviso corregir" type="button" hidden></button>
+      <p class="guia">Toca la tarea que quieres reportar.</p>
+      <input id="buscar-tarea" class="buscar" type="search" placeholder="Buscar una tarea" aria-label="Buscar una tarea" hidden>
+      <div id="grupos"></div>
+      <a id="ir-suelta" class="enlace">Subir una foto que no es de ninguna tarea</a>
+      <div class="pie"><div class="pie-caja"><a id="ir-reporte" class="boton">Terminé: revisar y enviar</a></div></div>
+    </section>
 
-      <label class="comentario">Comentario (opcional)
-        <textarea id="comentario" rows="2" maxlength="2000"></textarea>
-      </label>
+    <section id="pantalla-tarea" class="con-pie" hidden>
+      <p id="tarea-numero" class="nota"></p>
+      <h1 id="tarea-nombre"></h1>
+      <p id="tarea-indicaciones" class="indicaciones"></p>
+      <p id="tarea-correccion" class="aviso corregir" hidden></p>
+      <div id="tarea-marca" class="marcada" hidden><span id="tarea-marca-texto"></span><button id="quitar-marca" type="button">Cambiar</button></div>
 
       <label class="boton grande" for="archivo-camara">Tomar foto</label>
       <input id="archivo-camara" type="file" accept="image/*" capture="environment" hidden>
       <div class="fila-botones">
-        <button id="abrir-camara" class="boton secundario" type="button">Cámara en la app</button>
-        <label class="boton secundario" for="archivo-galeria">Desde galería</label>
+        <button id="abrir-camara" class="boton secundario" type="button">Varias seguidas</button>
+        <label class="boton secundario" for="archivo-galeria">Desde la galería</label>
       </div>
       <input id="archivo-galeria" type="file" accept="image/*" multiple hidden>
 
-      <h2>En este teléfono</h2>
+      <p id="tarea-fotos" class="cuenta-fotos"></p>
+      <div id="tarea-galeria"></div>
+      <p id="tarea-aviso" class="nota"></p>
+      <button id="marcar-noaplica" class="enlace" type="button">Esta tarea no aplica</button>
+
+      <div class="pie"><div class="pie-caja">
+        <a id="tarea-volver" class="boton secundario">Volver a la pauta</a>
+        <button id="marcar-realizada" class="boton" type="button">Tarea realizada</button>
+      </div></div>
+    </section>
+
+    <section id="pantalla-reporte" class="con-pie" hidden>
+      <div id="rep-cuerpo">
+        <h1>Revisa y envía</h1>
+        <p id="rep-proyecto" class="nota"></p>
+        <label id="rep-dia">Jornada que reportas <select id="rep-visita"></select></label>
+        <p id="rep-resumen" class="cuenta-fotos"></p>
+        <p id="rep-otros" class="nota" hidden></p>
+        <p id="rep-aviso" class="aviso" hidden></p>
+        <div id="rep-items"></div>
+        <label>Comentario para la oficina (opcional) <textarea id="rep-nota" rows="3" maxlength="2000"></textarea></label>
+        <p id="rep-anterior" class="nota"></p>
+        <div class="pie"><div class="pie-caja"><button id="rep-enviar" class="boton" type="button">Enviar reporte</button></div></div>
+      </div>
+      <div id="rep-listo" class="listo" hidden>
+        <span class="listo-marca" aria-hidden="true">✓</span>
+        <h1 id="rep-listo-titulo" tabindex="-1"></h1>
+        <p id="rep-listo-texto"></p>
+        <p id="rep-sigue" class="nota"></p>
+        <a class="boton" href="#/">Ir a otro proyecto</a>
+        <a id="rep-seguir" class="boton secundario">Volver a la pauta</a>
+      </div>
+    </section>
+
+    <section id="pantalla-telefono" hidden>
+      <h1>En este teléfono</h1>
       <ul id="lista" class="lista"></ul>
       <p id="otras" class="nota" hidden></p>
       <button id="subir-ahora" class="boton secundario" type="button">Subir ahora</button>
@@ -84,6 +141,17 @@
       <span id="tomadas" class="tomadas"></span>
     </div>
   </div>
+
+  <dialog id="d-motivo">
+    <form id="f-motivo">
+      <h2>¿Por qué no aplica?</h2>
+      <label>Motivo <textarea id="motivo" rows="3" maxlength="500" required></textarea></label>
+      <button class="boton">Guardar</button>
+      <button id="motivo-cancelar" class="boton secundario" type="button">Cancelar</button>
+    </form>
+  </dialog>
+
+  <dialog id="d-foto"><img id="foto-grande" alt=""><p id="foto-pie"></p><button id="foto-cerrar" class="boton secundario" type="button">Cerrar</button></dialog>
 
   <div id="aviso" class="tostada" role="status" hidden></div>
 

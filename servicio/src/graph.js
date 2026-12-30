@@ -1,7 +1,9 @@
 // Microsoft Graph con permiso de aplicación Sites.Selected: el servicio solo ve los
 // sitios a los que se le dio acceso (guía de configuración, paso 3).
 
+// GRAPH_URL y LOGIN_URL solo se definen al probar en el PC (herramientas/local.mjs).
 const GRAPH = 'https://graph.microsoft.com/v1.0';
+const LOGIN = 'https://login.microsoftonline.com';
 
 export class ErrorGraph extends Error {
   constructor(paso, estado, detalle) {
@@ -20,7 +22,7 @@ export function olvidarToken() {
 
 export async function tokenApp(env, ahora = Date.now()) {
   if (cache.token && cache.vence - 60000 > ahora) return cache.token;
-  const r = await fetch(`https://login.microsoftonline.com/${env.TENANT_ID}/oauth2/v2.0/token`, {
+  const r = await fetch(`${env.LOGIN_URL || LOGIN}/${env.TENANT_ID}/oauth2/v2.0/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -39,7 +41,7 @@ export async function tokenApp(env, ahora = Date.now()) {
 async function llamar(env, metodo, ruta, { cuerpo, tipo, cabeceras } = {}) {
   const headers = { authorization: `Bearer ${await tokenApp(env)}`, ...cabeceras };
   if (tipo) headers['content-type'] = tipo;
-  return fetch(GRAPH + ruta, { method: metodo, headers, body: cuerpo });
+  return fetch((env.GRAPH_URL || GRAPH) + ruta, { method: metodo, headers, body: cuerpo });
 }
 
 export function rutaCodificada(partes) {
@@ -73,30 +75,27 @@ export async function subirArchivo(env, carpeta, nombre, bytes) {
   throw new ErrorGraph('subir', r.status, await r.text());
 }
 
-export async function buscarFila(env, idRegistro) {
-  const filtro = encodeURIComponent(`fields/idRegistro eq '${idRegistro}'`);
-  const r = await llamar(env, 'GET', `/sites/${env.SITIO_ID}/lists/${env.LISTA_ID}/items?$filter=${filtro}&$select=id&$top=1`, {
-    cabeceras: { prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' },
-  });
-  if (!r.ok) throw new ErrorGraph('buscar fila', r.status, await r.text());
-  const j = await r.json();
-  return j.value && j.value.length ? j.value[0].id : null;
+// Queda en la papelera del sitio: se puede recuperar por un tiempo. Si ya no estaba, da lo mismo.
+export async function borrarArchivo(env, archivo) {
+  const r = await llamar(env, 'DELETE', `/sites/${env.SITIO_ID}/drive/items/${encodeURIComponent(archivo)}`);
+  if (!r.ok && r.status !== 404) throw new ErrorGraph('borrar', r.status, await r.text());
 }
 
-// idRegistro es único en la lista: si la fila ya existe (un reintento), no se repite.
-export async function agregarFila(env, campos) {
-  const r = await llamar(env, 'POST', `/sites/${env.SITIO_ID}/lists/${env.LISTA_ID}/items`, {
-    cuerpo: JSON.stringify({ fields: campos }),
-    tipo: 'application/json',
-  });
-  if (r.ok) {
-    const j = await r.json();
-    return { estado: 'nuevo', id: j.id };
+// La imagen para mostrarla en la app y en la web: el celular nunca habla directo con SharePoint.
+export async function leerImagen(env, archivo, chica) {
+  const item = `/sites/${env.SITIO_ID}/drive/items/${encodeURIComponent(archivo)}`;
+  if (chica) {
+    const r = await llamar(env, 'GET', `${item}/thumbnails/0/medium/content`);
+    if (r.ok) return r;
   }
-  const detalle = await r.text();
-  if (r.status >= 400 && r.status < 500) {
-    const existente = await buscarFila(env, campos.idRegistro);
-    if (existente) return { estado: 'existia', id: existente };
-  }
-  throw new ErrorGraph('agregar fila', r.status, detalle);
+  const r = await llamar(env, 'GET', `${item}/content`);
+  if (!r.ok) throw new ErrorGraph('leer imagen', r.status, await r.text());
+  return r;
+}
+
+// Un archivo de la carpeta de Intercambio del sistema Quempin. Ese sitio es de solo lectura para el servicio.
+export async function leerPublicado(env, archivo) {
+  const r = await llamar(env, 'GET', `/drives/${env.INTERCAMBIO_DRIVE}/items/${env.INTERCAMBIO_CARPETA}:/publicado/${encodeURIComponent(archivo)}:/content`);
+  if (!r.ok) throw new ErrorGraph('leer publicado', r.status, await r.text());
+  return r.json();
 }

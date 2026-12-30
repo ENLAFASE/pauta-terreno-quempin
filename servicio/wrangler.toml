@@ -1,6 +1,7 @@
 # Servicio de terreno en Cloudflare Workers. Los identificadores de abajo no son secretos
 # (salen de la guía de configuración de la fase 0). El secreto de cliente NO va aquí:
 #   npx wrangler secret put GRAPH_CLIENT_SECRET --config servicio/wrangler.toml
+# Tampoco EXPORT_TOKEN, con el que el sistema Quempin pide los avances (docs/quempin.md).
 # Para probar en el PC, va en servicio/.dev.vars (que git ignora).
 
 name = "terreno-quempin"
@@ -11,7 +12,11 @@ compatibility_date = "2026-10-01"
 TENANT_ID = ""        # Id. de directorio (inquilino)
 CLIENT_ID = ""        # Id. de aplicación de «QUEMPIN Servicio de terreno»
 SITIO_ID = ""         # id del sitio Gestión de Proyectos
-LISTA_ID = ""         # id de la lista «Registro de terreno»
+# Carpeta de Intercambio del sistema Quempin, en el sitio de Formulación (solo lectura). Vacío = sin conexión (docs/quempin.md)
+# Son los mismos identificadores que usa el Portal en js/graph.js (GX.drive y GX.carpeta).
+INTERCAMBIO_DRIVE = "b!7n6BO-PLyEaoaZ05I5CSF6_hie4BPYlGoCU0USOuR0AVuWARVcwLSrt9w9nXe4D_"
+INTERCAMBIO_CARPETA = "01CGY7XW7WDKXXLGCVVFAJOTULSKN2NQG5"
+OFICINA_URL = "https://enlafase.github.io/pauta-terreno-quempin/oficina/"   # a dónde lleva el Portal
 CARPETA_BASE = "0 Prueba app terreno"
 # Páginas que pueden llamar al servicio (origen, sin ruta). Al migrar a la cuenta de la empresa se cambia aquí y en app/config.js.
 ORIGENES = "https://enlafase.github.io,http://localhost:5173"
