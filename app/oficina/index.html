@@ -31,6 +31,11 @@
       </form>
     </section>
 
+    <section id="v-portal" class="angosta" hidden>
+      <p id="m-portal" class="suave" role="status"></p>
+      <button id="portal-otra" type="button" hidden>Intentar de nuevo</button>
+    </section>
+
     <section id="v-clave" class="angosta" hidden>
       <h1>Elige una clave nueva</h1>
       <form id="f-clave">
@@ -72,7 +77,7 @@
       <div class="ficha">
         <label class="ancha"><span id="p-nombre-titulo">Proyecto</span> <input id="p-titulo" maxlength="200"></label>
         <label>Lugar <input id="p-lugar" maxlength="200"></label>
-        <label id="p-caja-req">N° de requerimiento <input id="p-req" maxlength="20" placeholder="Si ya lo tiene"></label>
+        <label id="p-caja-req">N° de requerimiento <input id="p-req" maxlength="20" list="lista-req" placeholder="Si ya lo tiene"></label>
       </div>
       <nav class="pestanas" role="tablist">
         <button id="t-pauta" type="button" role="tab" aria-controls="panel-pauta">Pauta</button>
@@ -95,9 +100,18 @@
     </section>
   </main>
 
+  <datalist id="lista-req"></datalist>
+
   <dialog id="d-nuevo">
     <form id="f-nuevo">
       <h2>Nuevo proyecto</h2>
+      <div id="n-elegir" hidden>
+        <label>Proyecto en ejecución <input id="n-buscar" type="search" autocomplete="off" placeholder="Busca por N°, nombre o lugar"></label>
+        <ul id="n-lista" class="elegir" aria-label="Proyectos en ejecución"></ul>
+        <button id="n-a-mano" class="enlace" type="button">No está en la lista: escribirlo a mano</button>
+      </div>
+      <div id="n-datos">
+      <button id="n-de-lista" class="enlace" type="button" hidden>← Elegir otro proyecto de la lista</button>
       <label>N° de requerimiento <input id="n-req" maxlength="20" placeholder="Puedes agregarlo después"></label>
       <p id="n-quempin" class="suave" role="status"></p>
       <label>Nombre del proyecto <input id="n-titulo" maxlength="200" required></label>
@@ -107,8 +121,9 @@
         <label class="casilla"><input type="radio" name="modalidad" checked> <span><b>Trabajo único</b><small class="suave">Un solo informe al final, aunque dure varios días o participen varios técnicos.</small></span></label>
         <label class="casilla"><input id="n-contrato" type="radio" name="modalidad"> <span><b>Contrato por ciclos</b><small class="suave">Un informe y una factura por cada ciclo: mensual, trimestral, anual u otro.</small></span></label>
       </fieldset>
+      </div>
       <p id="m-nuevo" class="error" role="alert"></p>
-      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button class="principal">Crear proyecto</button></div>
+      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="n-crear" class="principal">Crear proyecto</button></div>
     </form>
   </dialog>
 

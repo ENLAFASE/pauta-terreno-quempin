@@ -3,12 +3,13 @@
 
 import { respuesta, listaOrigenes, cabecerasCors, leerJson } from './http.js';
 import {
-  DIAS_SESION, DIAS_CLAVE, MAX_INTENTOS, MINUTOS_BLOQUEO,
+  DIAS_SESION, DIAS_SESION_PORTAL, DIAS_CLAVE, MAX_INTENTOS, MINUTOS_BLOQUEO,
   hashClave, iguales, nuevaSal, nuevoToken, sha256, sumarDias,
   normalizarUsuario, validarClaveNueva, datosPublicos,
 } from './cuentas.js';
 import { leerRegistro, validarRegistro, rutaFoto, filaFoto, esJpeg, MAX_BYTES } from './registro.js';
 import { subirArchivo, leerImagen, ErrorGraph } from './graph.js';
+import { correoDe, microsoftListo, ErrorLlaves } from './microsoft.js';
 import { exportar } from './exportar.js';
 import { rutaPautas, existePauta, fueEliminada } from './pautas.js';
 
@@ -36,6 +37,7 @@ async function despachar(req, env, url) {
   const ruta = url.pathname.replace(/\/+$/, '');
   if (req.method === 'GET' && ruta === '/api/salud') return respuesta({ ok: true, version: VERSION });
   if (req.method === 'POST' && ruta === '/api/sesion') return iniciarSesion(req, env);
+  if (req.method === 'POST' && ruta === '/api/sesion/portal') return iniciarDesdePortal(req, env);
 
   if (req.method === 'GET' && ruta === '/api/export') return exportar(req, env); // con su propio token, sin sesión
 
@@ -76,15 +78,42 @@ async function iniciarSesion(req, env) {
     return respuesta({ error: 'credenciales' }, 401);
   }
 
+  return respuesta({ ...(await abrirSesion(env, u, datos, DIAS_SESION, ahora)), persona: datosPublicos(u, ahora) });
+}
+
+// La oficina abierta dentro del Portal. El rol sale siempre de nuestra base, nunca del token; un técnico no entra por aquí.
+async function iniciarDesdePortal(req, env) {
+  if (!microsoftListo(env)) return respuesta({ error: 'sin-conexion' }, 503);
+  const datos = await leerJson(req);
+  if (!datos || typeof datos.token !== 'string') return respuesta({ error: 'datos' }, 400);
+  let correo;
+  try {
+    correo = await correoDe(datos.token, env);
+  } catch (e) {
+    if (!(e instanceof ErrorLlaves)) throw e;
+    console.error(e.message);
+    return respuesta({ error: 'microsoft-caido' }, 503);
+  }
+  if (!correo) return respuesta({ error: 'token' }, 401);
+  const ahora = new Date();
+  const u = await env.DB.prepare('SELECT u.* FROM cuentas_portal c JOIN usuarios u ON u.usuario = c.usuario WHERE c.correo = ?').bind(correo).first();
+  const vigente = u && u.activo === 1 && !(u.vence_cuenta && new Date(u.vence_cuenta) <= ahora);
+  if (!vigente || !['ingeniero', 'administrador'].includes(u.rol)) return respuesta({ error: 'sin-cuenta', correo }, 403);
+  // Aquí no se usó la clave de la app: no se pide cambiarla.
+  const persona = { ...datosPublicos(u, ahora), avisoClave: false, claveInicial: false, cambiarClave: false };
+  return respuesta({ ...(await abrirSesion(env, u, datos, DIAS_SESION_PORTAL, ahora)), persona, correo });
+}
+
+async function abrirSesion(env, u, datos, dias, ahora) {
   const token = nuevoToken();
-  const vence = sumarDias(ahora, DIAS_SESION).toISOString();
+  const vence = sumarDias(ahora, dias).toISOString();
   const dispositivo = typeof datos.dispositivo === 'string' ? datos.dispositivo.slice(0, 64) : null;
   await env.DB.batch([
     env.DB.prepare('UPDATE usuarios SET intentos = 0, bloqueado_hasta = NULL WHERE usuario = ?').bind(u.usuario),
     env.DB.prepare('INSERT INTO sesiones (id, usuario, dispositivo, creada, vence) VALUES (?, ?, ?, ?, ?)')
       .bind(await sha256(token), u.usuario, dispositivo, ahora.toISOString(), vence),
   ]);
-  return respuesta({ token, vence, persona: datosPublicos(u, ahora) });
+  return { token, vence };
 }
 
 async function sesionDe(req, env) {

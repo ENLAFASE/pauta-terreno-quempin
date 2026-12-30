@@ -30,6 +30,12 @@ CREATE TABLE IF NOT EXISTS sesiones (
 
 CREATE INDEX IF NOT EXISTS sesiones_usuario ON sesiones (usuario);
 
+-- (2026-12-30) Quién es, en esta app, cada cuenta Microsoft 365 del Portal (docs/ingreso-portal.md).
+CREATE TABLE IF NOT EXISTS cuentas_portal (
+  correo  TEXT PRIMARY KEY,           -- en minúsculas
+  usuario TEXT NOT NULL UNIQUE REFERENCES usuarios (usuario)
+);
+
 -- (2026-12-28) Las pautas, el registro de cada foto y los avances también viven aquí.
 -- En SharePoint quedan solo las imágenes. Este archivo se puede aplicar de nuevo sin perder datos.
 

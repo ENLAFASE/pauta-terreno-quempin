@@ -6,6 +6,9 @@
 //   node herramientas/cuentas.mjs alta --usuario emerson --nombre "Emerson" --iniciales x-emerson --rol tecnico --vence 2026-12-31
 //   node herramientas/cuentas.mjs resetear --usuario ev
 //   node herramientas/cuentas.mjs baja --usuario emerson
+//   node herramientas/cuentas.mjs portal --usuario cm --nombre "Nombre" --iniciales CM --rol administrador --correo nombre@dominio
+//                                             (entra a la oficina desde el Portal, sin clave; crea la cuenta si no existe)
+//   node herramientas/cuentas.mjs sin-portal --usuario cm
 //   npx wrangler d1 execute terreno-quempin --remote --config servicio/wrangler.toml --file .usuarios/<archivo>.sql
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -74,7 +77,23 @@ export async function generar(accion, op, ahora = new Date()) {
       `UPDATE sesiones SET revocada = ${texto(iso)} WHERE usuario = ${texto(usuario)} AND revocada IS NULL;`;
     return { usuario, clave: null, sql };
   }
-  throw new Error('acción: alta, resetear o baja');
+  // Una cuenta que ya existe conserva su clave y su rol. El SELECT deja fuera a los técnicos.
+  if (accion === 'portal') {
+    const correo = String(op.correo || '').trim().toLowerCase();
+    if (!/^[^\s@']+@[^\s@']+\.[^\s@']+$/.test(correo)) throw new Error('--correo: el de la cuenta Microsoft 365 con que entra al Portal');
+    if (!['ingeniero', 'administrador'].includes(op.rol)) throw new Error('--rol: ingeniero o administrador');
+    const crear = (await generar('alta', op, ahora)).sql.replace('INSERT INTO', 'INSERT OR IGNORE INTO'); // con una clave que nadie conoce
+    const sql = `${crear}\nDELETE FROM cuentas_portal WHERE usuario = ${texto(usuario)} OR correo = ${texto(correo)};\n` +
+      `INSERT INTO cuentas_portal (correo, usuario) SELECT ${texto(correo)}, usuario FROM usuarios ` +
+      `WHERE usuario = ${texto(usuario)} AND rol IN ('ingeniero', 'administrador');`;
+    return { usuario, clave: null, sql };
+  }
+  if (accion === 'sin-portal') {
+    const sql = `DELETE FROM cuentas_portal WHERE usuario = ${texto(usuario)};\n` +
+      `UPDATE sesiones SET revocada = ${texto(iso)} WHERE usuario = ${texto(usuario)} AND revocada IS NULL;`;
+    return { usuario, clave: null, sql };
+  }
+  throw new Error('acción: alta, resetear, baja, portal o sin-portal');
 }
 
 async function principal() {
@@ -82,7 +101,7 @@ async function principal() {
     allowPositionals: true,
     options: {
       usuario: { type: 'string' }, nombre: { type: 'string' }, iniciales: { type: 'string' },
-      rol: { type: 'string' }, vence: { type: 'string' },
+      rol: { type: 'string' }, vence: { type: 'string' }, correo: { type: 'string' },
     },
   });
   const { usuario, clave, sql } = await generar(positionals[0], values);

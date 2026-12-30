@@ -126,9 +126,10 @@ const EXPORT_TOKEN = 'token-local-de-prueba-para-el-procesador'; // solo existe 
 const INTERCAMBIO = {
   'requerimientos.json': { requerimientos: [
     { numero: 9003, titulo: 'Reparación de caldera, Liceo Ejemplo', ubicacion: 'Comuna Inventada', referencia: 'Reparación de caldera de calefacción', cliente: 'Liceo Ejemplo',
-      tipoInforme: 'Informe técnico de mantenimiento correctivo', direccionCliente: 'Calle Inventada 123', contactoCliente: 'Encargada de prueba, +56 9 0000 0000' },
-    { numero: 9004, titulo: 'Requerimiento con la forma de 2026', ubicacion: 'Ciudad Inventada', referencia: '1234-57-LE26', cliente: null },
+      estado: 'Adjudicado', tipoInforme: 'Informe técnico de mantenimiento correctivo', direccionCliente: 'Calle Inventada 123', contactoCliente: 'Encargada de prueba, +56 9 0000 0000' },
+    { numero: 9004, titulo: 'Requerimiento con la forma de 2026', ubicacion: 'Ciudad Inventada', referencia: '1234-57-LE26', cliente: null, estado: 'Adjudicado' },
   ] },
+  'proyectos.json': { proyectos: [{ req: '9003', apodo: 'Caldera Liceo' }] },
   'documentos-comerciales.json': { documentos: [] },
   'licitaciones.json': { licitaciones: [{ req: 9004, comprador: 'MUNICIPALIDAD INVENTADA' }] },
   'contrapartes.json': { clientes: [{ razon_social: 'Liceo Ejemplo', rut: '99999999-9' }, { razon_social: 'Municipalidad Inventada', rut: '88888888-8' }] },

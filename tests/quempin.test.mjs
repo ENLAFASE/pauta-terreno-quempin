@@ -105,3 +105,19 @@ test('los técnicos no ven ni tocan la ficha', async () => {
   assert.doesNotMatch(vista, /99999999|Cliente Ejemplo|Persona/);
   assert.equal((await m.pedir('ip', 'PUT', FICHA, { propios: { otro: 'x' } })).estado, 400);
 });
+
+test('la lista para elegir trae solo los proyectos en ejecución, con el nombre completo, el corto del Portal y sin montos', async () => {
+  const m = await montar();
+  assert.equal((await m.pedir('ip', 'GET', '/api/requerimientos')).error, 'sin-conexion');
+  const q = { ...planilla({ ...R, estado: 'Adjudicado' }, { numero: 27001, titulo: 'Nueva', ubicacion: '-', estado: 'Adjudicado' },
+    { numero: 9, titulo: 'Perdida', estado: 'No adjudicado' }, { numero: 10, titulo: 'Terminada', estado: 'Cerrado' }, null),
+  proyectos: { proyectos: [{ req: '300', apodo: 'Obra corta' }, { req: '27001' }] } };
+  conQuempin(m, q);
+  assert.deepEqual((await m.pedir('ip', 'GET', '/api/requerimientos')).proyectos, [
+    { req: '27001', titulo: 'Nueva', lugar: '', corto: '' }, { req: '300', titulo: 'Obra', lugar: 'Lugar', corto: 'Obra corta' }]);
+  delete q.proyectos; // sin proyectos.json la lista sirve igual
+  assert.equal((await m.pedir('ip', 'GET', '/api/requerimientos')).proyectos[1].corto, '');
+  assert.equal((await m.pedir('tp', 'GET', '/api/requerimientos')).error, 'permiso');
+  q.caido = true;
+  assert.equal((await m.pedir('ip', 'GET', '/api/requerimientos')).estado, 502);
+});

@@ -18,6 +18,9 @@ INTERCAMBIO_DRIVE = "b!7n6BO-PLyEaoaZ05I5CSF6_hie4BPYlGoCU0USOuR0AVuWARVcwLSrt9w
 INTERCAMBIO_CARPETA = "01CGY7XW7WDKXXLGCVVFAJOTULSKN2NQG5"
 OFICINA_URL = "https://enlafase.github.io/pauta-terreno-quempin/oficina/"   # a dónde lleva el Portal
 CARPETA_BASE = "0 Prueba app terreno"
+# La oficina dentro del Portal (docs/ingreso-portal.md). No son secretos: el inquilino y la app «Portal QUEMPIN» de Entra.
+MICROSOFT_INQUILINO = "368afb81-f6a9-4b23-95ff-bd048dca44fd"
+MICROSOFT_CLIENTE = "89005ea0-e334-4d8d-8160-2a51ca82abe6"
 # Páginas que pueden llamar al servicio (origen, sin ruta). Al migrar a la cuenta de la empresa se cambia aquí y en app/config.js.
 ORIGENES = "https://enlafase.github.io,http://localhost:5173"
 

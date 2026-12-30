@@ -4,7 +4,7 @@
 
 import { respuesta, leerJson } from './http.js';
 import { contratoDe, entregaDe } from './ciclos.js';
-import { CAMPOS_FICHA, CAMPOS_INFORME, valorDe, conectado, buscarRequerimiento, ErrorQuempin } from './quempin.js';
+import { CAMPOS_FICHA, CAMPOS_INFORME, valorDe, conectado, buscarRequerimiento, listarProyectos, ErrorQuempin } from './quempin.js';
 
 const REQ = /^[0-9A-Za-z-]{1,20}$/;
 
@@ -50,6 +50,15 @@ export async function traerFicha(env, clave, req) {
 const ESTADO_HTTP = { requerimiento: 404, quempin: 502, 'sin-conexion': 503 };
 
 export async function rutaFichas(req, env, ruta, persona) {
+  if (req.method === 'GET' && ruta === '/api/requerimientos') {
+    if (!conectado(env)) return respuesta({ error: 'sin-conexion' }, 503);
+    try {
+      return respuesta({ proyectos: await listarProyectos(env) });
+    } catch (x) {
+      if (x instanceof ErrorQuempin) return respuesta({ error: 'quempin' }, 502);
+      throw x;
+    }
+  }
   const busca = /^\/api\/requerimientos\/([^/]+)$/.exec(ruta);
   if (req.method === 'GET' && busca) {
     const numero = decodeURIComponent(busca[1]);

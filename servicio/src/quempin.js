@@ -1,6 +1,7 @@
 // El único punto donde entran datos del sistema Quempin: los de un requerimiento, para el informe.
 // Se leen de lo que Quempin ya publica en la carpeta de Intercambio (SharePoint, solo lectura):
 //   requerimientos.json          la Planilla de Ingreso
+//   proyectos.json               el nombre corto con que el Portal muestra cada proyecto
 //   documentos-comerciales.json  el cliente de la cotización emitida (de ahí se usa solo la contraparte)
 //   licitaciones.json            el organismo que licitó
 //   contrapartes.json            el RUT del cliente
@@ -102,6 +103,22 @@ export function traducir(r, { cliente, rut }) {
     if (v) datos[campo] = v;
   }
   return { req: texto(r.numero, 20), titulo: texto(r.titulo, 200), lugar: dato(r.ubicacion).slice(0, 200), datos };
+}
+
+// Los proyectos que se están trabajando, para elegir uno al crear la pauta (2026-12-30, pedido de CM): los
+// adjudicados de la Planilla, los mismos de «Proyectos en ejecución» del Portal. El título es el completo, porque sale
+// en la portada del informe (Enzo, 2026-12-30); «corto» es el nombre del Portal, solo para reconocerlo en la lista.
+export async function listarProyectos(env) {
+  const [{ requerimientos }, { proyectos }] = await Promise.all([
+    publicado(env, 'requerimientos.json'), complemento(env, 'proyectos.json')]);
+  if (!Array.isArray(requerimientos)) throw new ErrorQuempin('requerimientos.json cambió de forma');
+  const apodos = new Map(lista(proyectos).filter((p) => p && p.req).map((p) => [texto(p.req, 20), dato(p.apodo)]));
+  return requerimientos.filter((r) => r && r.estado === 'Adjudicado' && texto(r.numero, 20)).map((r) => {
+    const req = texto(r.numero, 20);
+    const titulo = texto(r.titulo, 200);
+    const corto = (apodos.get(req) || '').slice(0, 200);
+    return { req, titulo, lugar: dato(r.ubicacion).slice(0, 200), corto: corto === titulo ? '' : corto };
+  }).sort((a, b) => b.req.localeCompare(a.req, 'es', { numeric: true }));
 }
 
 // null si el N° no está en la Planilla. Lanza ErrorQuempin si no se pudo leer.

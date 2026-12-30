@@ -2,10 +2,10 @@
 // Por ahora entra con las cuentas del servicio (rol ingeniero o administrador). La cuenta de
 // QUEMPIN en Microsoft se suma cuando esté configurado el tenant (diseño, §4.3).
 
-import { API } from '../config.js';
+import { API, PORTAL } from '../config.js';
 import { nuevoId, nuevoIdDispositivo } from '../util.js';
 import {
-  tareaNueva, grupoNuevo, copiarGrupos, leerLista, avanceTarea, resumir, revisionDe, buscar, fechaCorta,
+  tareaNueva, grupoNuevo, copiarGrupos, leerLista, avanceTarea, resumir, revisionDe, buscar, coincide, fechaCorta,
   nombreMes, tareasQueTocan, etapaDe,
 } from '../pauta.js';
 import { PLANTILLAS } from './plantillas.js';
@@ -59,12 +59,12 @@ async function pedir(metodo, ruta, cuerpo) {
     throw new ErrorServicio(0, { error: 'red' });
   }
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && ruta !== '/api/sesion') {
+  if (r.status === 401 && !ruta.startsWith('/api/sesion')) {
     // Los cambios sin guardar siguen en pantalla: se vuelve a ella al entrar de nuevo.
     sesion = null;
     guardarSesion();
     $('m-ingreso').textContent = 'Tu sesión venció. Entra de nuevo.';
-    ver('ingreso');
+    ingresar();
   }
   if (!r.ok) throw new ErrorServicio(r.status, j);
   return j;
@@ -97,12 +97,52 @@ function explicar(e) {
 }
 
 function ver(vista) {
-  for (const v of ['ingreso', 'clave', 'lista', 'pauta']) $(`v-${v}`).hidden = v !== vista;
+  for (const v of ['ingreso', 'portal', 'clave', 'lista', 'pauta']) $(`v-${v}`).hidden = v !== vista;
   const dentro = vista === 'lista' || vista === 'pauta';
-  $('salir').hidden = !dentro;
+  $('salir').hidden = !dentro || enPortal; // dentro del Portal se sale desde el Portal
   $('respaldo').hidden = !dentro || sesion.persona.rol !== 'administrador';
   $('quien').textContent = dentro ? sesion.persona.nombre : '';
 }
+
+// ---------- Dentro del Portal QUEMPIN: sin usuario ni clave (docs/ingreso-portal.md) ----------
+
+// Se le pregunta al Portal quién es la persona. Si nadie responde (otra página u otro marco), sale el ingreso de siempre.
+let enPortal = window.parent !== window;
+let esperaPortal = null;
+
+function ingresar() {
+  if (!enPortal) { ver('ingreso'); return; }
+  $('m-portal').textContent = 'Entrando con tu cuenta del Portal…';
+  $('portal-otra').hidden = true;
+  ver('portal');
+  clearTimeout(esperaPortal);
+  esperaPortal = setTimeout(() => { enPortal = false; ver('ingreso'); }, 4000);
+  window.parent.postMessage({ tipo: 'quempin-identidad', correo: (sesion && sesion.correo) || '' }, PORTAL);
+}
+function avisoPortal(texto) {
+  $('m-portal').textContent = texto;
+  $('portal-otra').hidden = false;
+  ver('portal');
+}
+$('portal-otra').addEventListener('click', ingresar);
+window.addEventListener('message', async (e) => {
+  if (e.origin !== PORTAL || e.source !== window.parent || !e.data || e.data.tipo !== 'quempin-identidad') return;
+  clearTimeout(esperaPortal);
+  if (e.data.estado === 'esperando') return;             // busca la cuenta, o va y vuelve de Microsoft
+  if (e.data.estado === 'misma' && sesion) { entrar(); return; }
+  if (e.data.estado !== 'ok') { avisoPortal(e.data.mensaje || 'El Portal no pudo decir quién eres.'); return; }
+  sesion = null;                                          // la guardada era de otra cuenta o venció
+  try {
+    const s = await pedir('POST', '/api/sesion/portal', { token: e.data.token, dispositivo: `pc-${nuevoIdDispositivo()}` });
+    sesion = s;
+    guardarSesion();
+    entrar();
+  } catch (x) {
+    guardarSesion();
+    avisoPortal(x.message === 'sin-cuenta' ? `Tu cuenta del Portal (${x.cuerpo.correo}) todavía no está habilitada en la Pauta de terreno. Pídeselo a un administrador de la app.`
+      : x.message === 'token' ? 'Microsoft no confirmó tu cuenta. Intenta de nuevo.' : explicar(x));
+  }
+});
 
 // ---------- Ingreso ----------
 
@@ -173,7 +213,7 @@ const puedeDejar = () => !cambios || confirm('Hay cambios sin guardar. ¿Salir y
 let rutaActual = location.hash;
 
 async function abrirRuta() {
-  if (!sesion) { ver('ingreso'); return; }
+  if (!sesion) { ingresar(); return; }
   rutaActual = location.hash;
   const m = /^#\/p\/(.+)$/.exec(location.hash);
   try {
@@ -183,8 +223,15 @@ async function abrirRuta() {
     } else {
       actual = null;
       ({ pautas } = await pedir('GET', '/api/pautas'));
+      if (!enEjecucion.length) traerEnEjecucion(); // sin esperar: la lista ya está al abrir «Nuevo proyecto»
       pintarLista();
       ver('lista');
+      // El (+) del Portal abre la oficina en «#/nuevo»: el formulario sale de inmediato
+      if (location.hash === '#/nuevo') {
+        history.replaceState(null, '', '#/');
+        rutaActual = '#/';
+        if (!$('d-nuevo').open) $('nuevo').click();
+      }
     }
   } catch (x) {
     if (x.estado === 401) return;
@@ -249,13 +296,89 @@ $('nuevo').addEventListener('click', () => {
   $('m-nuevo').textContent = '';
   $('n-quempin').textContent = '';
   puestos = {};
+  soltarProyecto(enEjecucion.length > 0);
   $('d-nuevo').showModal();
+  traerEnEjecucion();
 });
+
+// ---------- Elegir un proyecto en ejecución (2026-12-30) ----------
+// N°, nombre y lugar vienen de Quempin, los mismos del Portal: así una pauta no queda con otro nombre ni
+// con un N° mal escrito. Sin conexión con Quempin, o para algo que no está en la lista, se escribe a mano.
+
+let enEjecucion = [];
+
+async function traerEnEjecucion() {
+  try {
+    enEjecucion = (await pedir('GET', '/api/requerimientos')).proyectos;
+  } catch (x) {
+    // 404: el servicio publicado aún no tiene la lista. Sin conexión configurada tampoco hay qué avisar.
+    if (sesion && !enEjecucion.length && !['sin-conexion', 'no-existe', 'datos'].includes(x.message)) $('n-quempin').textContent = `${explicar(x)} Puedes escribir el proyecto a mano.`;
+    return;
+  }
+  $('lista-req').replaceChildren(...enEjecucion.map((p) => el('option', { value: p.req }, p.titulo)));
+  if (!$('d-nuevo').open) return;
+  const intacto = !['n-req', 'n-titulo', 'n-lugar'].some((id) => $(id).value);
+  if ($('n-elegir').hidden && intacto && enEjecucion.length) soltarProyecto(true);
+  else pintarEnEjecucion();
+}
+
+// conLista: muestra la lista para elegir; si no, los campos vacíos para escribir.
+function soltarProyecto(conLista) {
+  for (const id of ['n-req', 'n-titulo', 'n-lugar']) { $(id).value = ''; $(id).readOnly = false; }
+  puestos = {};
+  $('n-quempin').textContent = '';
+  $('n-elegir').hidden = !conLista;
+  $('n-datos').hidden = conLista;
+  $('n-crear').hidden = conLista;
+  $('n-titulo').required = !conLista; // oculto y obligatorio, el navegador no deja enviar
+  $('n-de-lista').hidden = !enEjecucion.length;
+  if (conLista) { $('n-buscar').value = ''; pintarEnEjecucion(); if ($('d-nuevo').open) $('n-buscar').focus(); }
+}
+
+function pintarEnEjecucion() {
+  const conPauta = new Map(pautas.filter((p) => p.req && !p.contrato).map((p) => [p.req, p]));
+  const hallados = enEjecucion.filter((p) => coincide($('n-buscar').value, `${p.req} ${p.titulo} ${p.corto} ${p.lugar}`));
+  $('n-lista').replaceChildren(...(hallados.length ? hallados.map((p) => {
+    const ya = conPauta.get(p.req);
+    return el('li', {}, el('button', { type: 'button', onclick: () => (ya ? irAPauta(ya.clave) : elegirProyecto(p)) },
+      el('b', {}, p.req), el('span', {}, p.corto || p.titulo),
+      el('small', {}, [ya ? 'Ya tiene pauta: ábrela' : '', p.corto ? p.titulo : '', p.lugar].filter(Boolean).join(' · '))));
+  }) : [el('li', { className: 'vacio' }, 'Ningún proyecto en ejecución coincide.')]));
+}
+
+function irAPauta(clave) {
+  $('d-nuevo').close();
+  location.hash = `#/p/${encodeURIComponent(clave)}`;
+}
+
+function elegirProyecto(p) {
+  soltarProyecto(false);
+  $('n-req').value = p.req;
+  $('n-titulo').value = p.titulo;
+  $('n-lugar').value = p.lugar;
+  $('n-req').readOnly = true;
+  $('n-titulo').readOnly = true;
+  $('n-lugar').readOnly = Boolean(p.lugar); // la Planilla no siempre trae el lugar: ahí sí se escribe
+  $('n-quempin').textContent = 'Datos de la Planilla. El nombre sale así en el informe.';
+  $(p.lugar ? 'n-crear' : 'n-lugar').focus();
+}
+
+$('n-buscar').addEventListener('input', pintarEnEjecucion);
+$('n-buscar').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault(); // Enter no crea nada: elige si queda uno solo
+  const b = $('n-lista').querySelectorAll('button');
+  if (b.length === 1) b[0].click();
+});
+$('n-a-mano').addEventListener('click', () => { soltarProyecto(false); $('n-req').focus(); });
+$('n-de-lista').addEventListener('click', () => soltarProyecto(true));
 
 // Con el N° se completan nombre y lugar desde Quempin. No se pisa lo que la persona ya escribió.
 let puestos = {};
 $('n-req').addEventListener('change', async () => {
   const req = $('n-req').value.trim();
+  const deLista = enEjecucion.find((p) => p.req === req);
+  if (deLista && !pautas.some((p) => p.req === req)) { elegirProyecto(deLista); return; }
   const aviso = $('n-quempin');
   aviso.textContent = req ? 'Buscando en Quempin…' : '';
   let q = { titulo: '', lugar: '' };
@@ -1021,5 +1144,6 @@ async function pintarAvance() {
   ].filter(Boolean));
 }
 
-if (sesion && new Date(sesion.vence) > new Date()) entrar();
-else { sesion = null; ver('ingreso'); }
+if (sesion && new Date(sesion.vence) <= new Date()) sesion = null;
+if (enPortal || !sesion) ingresar(); // en el Portal, aunque haya sesión: puede ser de otra persona
+else entrar();

@@ -75,3 +75,10 @@ fieldset { border: 1px solid var(--borde); border-radius: 8px; margin: 0 0 12px;
 .jornada { display: grid; grid-template-columns: 110px 1fr 1fr; gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--borde); } .jornada p { grid-column: 2 / -1; margin: 0; white-space: pre-wrap; }
 @media (max-width: 760px) { .programa .grupo-cabeza { grid-template-columns: 36px 1fr; } .programa .grupo-cabeza > * { grid-column: 2; } .programa .grupo-cabeza > .numero { grid-column: 1; } .programa .tarea { grid-template-columns: 36px 1fr 1fr; } .programa .tarea > select { grid-column: 2 / -1; } .dos, .jornada { grid-template-columns: 1fr; } .jornada p { grid-column: 1; } }
 .equipo { display: grid; grid-template-columns: 56px 1.4fr 230px 1.6fr; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--borde); } .equipo select, .equipo input { margin: 0; } @media (max-width: 760px) { .equipo { grid-template-columns: 56px 1fr; } .equipo select, .equipo input { grid-column: 1 / -1; } }
+/* Elegir un proyecto en ejecución al crear la pauta */
+.elegir { list-style: none; margin: 8px 0; padding: 0; max-height: 46vh; overflow-y: auto; border: 1px solid var(--borde); border-radius: 8px; }
+.elegir li + li { border-top: 1px solid var(--borde); } .elegir .vacio { border-radius: 8px; padding: 20px; }
+.elegir button { display: grid; grid-template-columns: 56px 1fr; gap: 2px 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 0; background: none; text-align: left; } .elegir button:hover, .elegir button:focus-visible { background: var(--superficie); outline-offset: -3px; }
+.elegir b { color: var(--naranjo-texto); } .elegir small { grid-column: 2; font-weight: 400; color: var(--suave); }
+.enlace { min-height: 0; padding: 6px 0; border: 0; background: none; color: var(--naranjo-texto); } .enlace:hover { background: none; text-decoration: underline; }
+#n-datos input[readonly] { background: var(--superficie); }

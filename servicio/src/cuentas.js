@@ -4,6 +4,7 @@
 
 export const ITERACIONES = 100000; // el máximo que acepta PBKDF2 en Cloudflare Workers
 export const DIAS_SESION = 30;
+export const DIAS_SESION_PORTAL = 7; // como la cuenta en el Portal
 export const DIAS_CLAVE = 60;
 export const DIAS_AVISO_CLAVE = 7;
 export const MAX_INTENTOS = 5;
