@@ -2,15 +2,16 @@
 // Por ahora entra con las cuentas del servicio (rol ingeniero o administrador). La cuenta de
 // QUEMPIN en Microsoft se suma cuando esté configurado el tenant (diseño, §4.3).
 
-import { API, PORTAL } from '../config.js';
+import { API, PORTALES, enlacePortal } from '../config.js';
 import { nuevoId, nuevoIdDispositivo } from '../util.js';
 import {
   tareaNueva, grupoNuevo, copiarContenido, nuevoIdTarea, expandir, unidadesDe, MAX_UNIDADES, leerLista, avanceTarea, resumir, revisionDe, buscar, coincide, fechaCorta,
   nombreMes, tareasQueTocan, etapaDe,
 } from '../pauta.js';
 import { PLANTILLAS } from './plantillas.js';
+import { cicloEnCurso, llevarAlCiclo } from './programa.js';
 import { armarInforme, textoPartidas, crearDocx, datosDeFicha, CAMPOS_FICHA, CAMPOS_INFORME, TIPOS_INFORME, TIPOS_MANTENIMIENTO,
-  ESTADOS_EQUIPO, leerEquipos, escribirEquipos, historialHasta } from './informe.js';
+  ESTADOS_EQUIPO, leerEquipos, escribirEquipos, historialHasta, nombreArchivo } from './informe.js';
 
 const $ = (id) => document.getElementById(id);
 // La clase es la etapa: ver etapaDe() en pauta.js.
@@ -21,7 +22,9 @@ const MOMENTO = { antes: 'Antes', durante: 'Durante', despues: 'Después', otro:
 
 let sesion = leerSesion();
 let pautas = [];
+let eliminadas = []; // las que se pueden recuperar
 let actual = null; // la pauta abierta, con los cambios sin guardar
+let enviado = null; // de un contrato: el programa que ya se llevó a su ciclo
 let cambios = false;
 let ocupado = false;
 
@@ -118,7 +121,8 @@ function ingresar() {
   ver('portal');
   clearTimeout(esperaPortal);
   esperaPortal = setTimeout(() => { enPortal = false; ver('ingreso'); }, 4000);
-  window.parent.postMessage({ tipo: 'quempin-identidad', correo: (sesion && sesion.correo) || '' }, PORTAL);
+  // Cada mensaje llega solo si el marco está en esa dirección
+  for (const p of PORTALES) window.parent.postMessage({ tipo: 'quempin-identidad', correo: (sesion && sesion.correo) || '' }, p);
 }
 function avisoPortal(texto) {
   $('m-portal').textContent = texto;
@@ -127,7 +131,7 @@ function avisoPortal(texto) {
 }
 $('portal-otra').addEventListener('click', ingresar);
 window.addEventListener('message', async (e) => {
-  if (e.origin !== PORTAL || e.source !== window.parent || !e.data || e.data.tipo !== 'quempin-identidad') return;
+  if (!PORTALES.includes(e.origin) || e.source !== window.parent || !e.data || e.data.tipo !== 'quempin-identidad') return;
   clearTimeout(esperaPortal);
   if (e.data.estado === 'esperando') return;             // busca la cuenta, o va y vuelve de Microsoft
   if (e.data.estado === 'misma' && sesion) { entrar(); return; }
@@ -223,7 +227,7 @@ async function abrirRuta() {
       abrirPauta(pauta);
     } else {
       actual = null;
-      ({ pautas } = await pedir('GET', '/api/pautas'));
+      ({ pautas, eliminadas = [] } = await pedir('GET', '/api/pautas'));
       if (!enEjecucion.length) traerEnEjecucion(); // sin esperar: la lista ya está al abrir «Nuevo proyecto»
       pintarLista();
       ver('lista');
@@ -237,6 +241,7 @@ async function abrirRuta() {
   } catch (x) {
     if (x.estado === 401) return;
     pautas = [];
+    eliminadas = [];
     pintarLista(explicar(x));
     ver('lista');
   }
@@ -277,22 +282,146 @@ function pintarLista(error) {
       const n = pautas.filter((x) => x.contrato && x.contrato.clave === p.clave).length;
       return el('tr', { className: 'fila-contrato' }, el('td', { className: 'num' }, p.req || '—'),
         el('td', {}, el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, p.titulo), el('small', {}, p.lugar)),
-        el('td', {}, chapaEtapa(p, r)), el('td', { colSpan: 4, className: 'suave' }, n ? `${n} ${n === 1 ? 'ciclo' : 'ciclos'}` : 'Sin ciclos: los técnicos aún no lo ven'));
+        el('td', {}, chapaEtapa(p, r)), el('td', { colSpan: 4, className: 'suave' }, n || p.estado === 'cerrada' ? `${n} ${n === 1 ? 'ciclo' : 'ciclos'}` : botonPublicar(p)), celdaOpciones(p));
     }
     return el('tr', { className: p.contrato ? 'fila-ciclo' : '' },
       el('td', { className: 'num' }, p.contrato ? '' : p.req || '—'),
       el('td', {}, el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, p.titulo), el('small', {}, p.contrato ? '' : p.lugar)),
       el('td', {}, chapaEtapa(p, r),
         p.estado === 'publicada' && p.sinPublicar ? el('small', {}, 'Con cambios sin publicar') : null),
-      el('td', { className: 'num' }, r.total ? `${r.realizadas} de ${r.total} (${r.porcentaje} %)` : '—'),
+      porPublicar(p) ? el('td', {}, botonPublicar(p)) : el('td', { className: 'num' }, r.total ? `${r.realizadas} de ${r.total} (${r.porcentaje} %)` : '—'),
       el('td', {}, r.porRevisar ? el('b', {}, `${r.porRevisar} por revisar`) : r.aprobadas ? `${r.aprobadas} aprobadas` : '—', r.porCorregir ? el('small', {}, `${r.porCorregir} por corregir`) : null),
       el('td', { className: 'num' }, String(r.fotos + p.avance.sinItem)),
-      el('td', {}, p.avance.reporte ? `${fechaCorta(p.avance.reporte.visita)} · ${p.avance.reporte.por}` : '—'));
+      el('td', {}, p.avance.reporte ? `${fechaCorta(p.avance.reporte.visita)} · ${p.avance.reporte.por}` : '—'),
+      celdaOpciones(p));
   }));
   $('sin-filas').hidden = vistas.length > 0;
   $('sin-filas').textContent = error || (pautas.length ? 'Ningún proyecto coincide con la búsqueda.' : 'Todavía no hay proyectos. Crea el primero con «Nuevo proyecto».');
+  $('ver-eliminados').hidden = !eliminadas.length;
+  $('ver-eliminados').textContent = `Eliminados (${eliminadas.length})`;
 }
 $('buscar').addEventListener('input', () => pintarLista());
+
+// Lo que los técnicos todavía no ven se publica desde la lista (pedido de Cristóbal, 2026-12-30). Sin tareas no hay qué enviar: lleva a escribirlas.
+function botonPublicar(p) {
+  if (!conTareas(p)) return el('span', { className: 'publicar' }, el('span', { className: 'suave' }, 'Sin tareas todavía'), el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, 'Agregar tareas'));
+  const aviso = el('span', { className: 'error' });
+  const b = el('button', { type: 'button', className: 'principal', aria: `Publicar ${nombreDe(p)}`, onclick: async () => {
+    b.disabled = true;
+    aviso.textContent = '';
+    try {
+      if (p.esContrato) await publicarPrograma(p.clave, p.contenido); else await publicarPauta(p);
+      ({ pautas } = await pedir('GET', '/api/pautas'));
+      pintarLista();
+    } catch (x) { aviso.textContent = explicar(x); b.disabled = false; }
+  } }, 'Publicar');
+  return el('span', { className: 'publicar' }, b, aviso);
+}
+
+// ---------- Opciones de cada proyecto: compartir y eliminar (CM, 2026-12-30) ----------
+
+let elegida = null; // el proyecto del menú abierto
+const nombreDe = (p) => (p.contrato ? `${p.contrato.titulo || p.contrato} · ${p.titulo}` : p.titulo);
+
+function celdaOpciones(p) {
+  const b = el('button', { type: 'button', title: 'Opciones', aria: `Opciones de ${nombreDe(p)}` }, '⋯');
+  b.setAttribute('aria-haspopup', 'menu');
+  b.addEventListener('click', () => {
+    elegida = p;
+    const menu = $('menu-fila');
+    menu.showPopover();
+    const r = b.getBoundingClientRect();
+    const abajo = r.bottom + 4 + menu.offsetHeight <= innerHeight;
+    menu.style.top = `${Math.max(8, abajo ? r.bottom + 4 : r.top - 4 - menu.offsetHeight)}px`;
+    menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
+    $('mf-compartir').focus();
+  });
+  return el('td', { className: 'opciones' }, b);
+}
+$('menu-fila').addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') { $('menu-fila').hidePopover(); return; }
+  if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  e.preventDefault();
+  $(document.activeElement === $('mf-compartir') ? 'mf-eliminar' : 'mf-compartir').focus();
+});
+// Es fijo en la ventana: al mover la página quedaría lejos de su fila
+addEventListener('scroll', () => { if ($('menu-fila').matches(':popover-open')) $('menu-fila').hidePopover(); }, true);
+
+$('mf-compartir').addEventListener('click', () => {
+  $('menu-fila').hidePopover();
+  const nombre = nombreDe(elegida);
+  const enlace = enlacePortal(elegida.clave);
+  $('co-titulo').textContent = nombre;
+  $('co-enlace').value = enlace;
+  $('co-aviso').textContent = '';
+  $('co-correo').href = `mailto:?subject=${encodeURIComponent(`Pauta de terreno: ${nombre}`)}&body=${encodeURIComponent(`${nombre}\n${enlace}`)}`;
+  $('co-whatsapp').href = `https://wa.me/?text=${encodeURIComponent(`${nombre}\n${enlace}`)}`;
+  $('d-compartir').showModal();
+  $('co-copiar').focus();
+});
+$('co-copiar').addEventListener('click', async () => {
+  let copiado = true;
+  try {
+    await navigator.clipboard.writeText($('co-enlace').value);
+  } catch { // dentro del marco del Portal el navegador no deja usar el portapapeles directo
+    $('co-enlace').select();
+    copiado = document.execCommand('copy');
+  }
+  $('co-aviso').textContent = copiado ? 'Enlace copiado.' : 'No se pudo copiar. Selecciona el enlace y usa Ctrl+C.';
+});
+
+$('mf-eliminar').addEventListener('click', () => {
+  $('menu-fila').hidePopover();
+  const p = elegida;
+  const suyas = p.esContrato ? pautas.filter((x) => x.contrato && x.contrato.clave === p.clave) : [];
+  const fotos = [p, ...suyas].reduce((n, x) => n + resumenDe(x).fotos + x.avance.sinItem, 0);
+  const tiene = [suyas.length ? `${suyas.length} ${suyas.length === 1 ? 'ciclo' : 'ciclos'}` : '', fotos ? `${fotos} ${fotos === 1 ? 'foto' : 'fotos'}` : ''].filter(Boolean).join(' y ');
+  $('el-titulo').textContent = `¿Eliminar «${nombreDe(p)}»?`;
+  $('el-detalle').textContent = `${tiene ? `Tiene ${tiene}. ` : ''}Deja de verse en la oficina, en los celulares y en el Portal. Lo puedes recuperar en «Eliminados».`;
+  $('m-eliminar').textContent = '';
+  $('el-si').disabled = false;
+  $('d-eliminar').showModal();
+});
+$('el-si').addEventListener('click', async () => {
+  $('el-si').disabled = true;
+  try {
+    await pedir('POST', `/api/pautas/${encodeURIComponent(elegida.clave)}/eliminar`, { version: elegida.version });
+    $('d-eliminar').close();
+    await abrirRuta();
+  } catch (x) {
+    if (x.message === 'version' || x.message === 'proyecto') await abrirRuta(); // la lista al día, detrás del aviso
+    else $('el-si').disabled = false;
+    $('m-eliminar').textContent = x.message === 'version' ? 'Otra persona cambió este proyecto. La lista ya está al día: revísalo y vuelve a intentar.'
+      : x.message === 'proyecto' ? 'Este proyecto ya estaba eliminado.'
+        : x.message === 'entregada' ? 'Tiene un informe entregado. Reábrelo en «Preinforme» antes de eliminar.' : explicar(x);
+  }
+});
+
+function pintarEliminados() {
+  $('ed-lista').replaceChildren(...eliminadas.map((e) => {
+    const b = el('button', { type: 'button', aria: `Recuperar ${nombreDe(e)}` }, 'Recuperar');
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      $('m-eliminados').textContent = '';
+      try {
+        const { ocupado } = await pedir('POST', `/api/pautas/${encodeURIComponent(e.clave)}/recuperar`);
+        await abrirRuta();
+        pintarEliminados();
+        if (ocupado) $('m-eliminados').textContent = `«${e.titulo}» volvió sin su N° ${ocupado.req}: ahora lo usa «${ocupado.titulo}».`;
+        else if (!eliminadas.length) $('d-eliminados').close();
+      } catch (x) {
+        b.disabled = false;
+        $('m-eliminados').textContent = x.message === 'contrato-eliminado' ? 'Su contrato también está eliminado. Recupera primero el contrato.' : explicar(x);
+      }
+    });
+    return el('li', {}, el('span', {}, `${e.req ? `${e.req} · ` : ''}${nombreDe(e)}`, el('small', {}, `Eliminado el ${new Date(e.t).toLocaleDateString('es-CL')} por ${e.por}`)), b);
+  }));
+}
+$('ver-eliminados').addEventListener('click', () => {
+  $('m-eliminados').textContent = '';
+  pintarEliminados();
+  $('d-eliminados').showModal();
+});
 
 $('nuevo').addEventListener('click', () => {
   $('f-nuevo').reset();
@@ -417,6 +546,7 @@ $('f-nuevo').addEventListener('submit', async (e) => {
 
 function abrirPauta(p) {
   actual = p;
+  enviado = structuredClone(p.contenido);
   cambios = false;
   $('p-titulo').value = p.titulo;
   $('p-lugar').value = p.lugar;
@@ -441,6 +571,17 @@ function abrirPauta(p) {
   ver('pauta');
 }
 
+const conTareas = (p) => p.contenido.grupos.some((g) => g.tareas.length);
+const porPublicar = (p) => p.estado !== 'cerrada' && !p.avance.entrega && (p.estado !== 'publicada' || p.sinPublicar);
+// Lo guardado todavía no está en los celulares. De un contrato, lo que se mira es su ciclo en curso.
+function faltaPublicar() {
+  if (!conTareas(actual)) return false;
+  if (!actual.esContrato) return porPublicar(actual);
+  if (actual.estado === 'cerrada') return false;
+  const ciclo = cicloEnCurso(actual.ciclos, enviado, actual.contenido);
+  return ciclo ? porPublicar(ciclo) || llevarAlCiclo(enviado, actual.contenido, ciclo).cambio : !actual.ciclos.length;
+}
+
 function pintarBarra(texto) {
   const etapa = etapaDe(actual, resumenDe(actual));
   const entregada = Boolean(actual.avance.entrega);
@@ -449,16 +590,13 @@ function pintarBarra(texto) {
   // La modalidad se puede corregir mientras el proyecto no se haya usado.
   $('p-modalidad').hidden = Boolean(actual.contrato || actual.publicada || (actual.ciclos && actual.ciclos.length) || actual.estado === 'cerrada');
   $('p-modalidad').textContent = actual.esContrato ? 'Cambiar a trabajo único' : 'Cambiar a contrato por ciclos';
-  $('p-guardar').textContent = actual.esContrato ? 'Guardar programa' : 'Guardar borrador';
+  $('p-guardar').textContent = actual.estado === 'cerrada' ? 'Guardar' : 'Guardar y publicar';
   $('p-guardado').textContent = texto || (cambios ? 'Cambios sin guardar'
-    : actual.estado === 'publicada' && actual.sinPublicar ? 'Los celulares ven la versión anterior: falta publicar' : '');
+    : actual.estado === 'publicada' && actual.sinPublicar ? 'Los celulares ven la versión anterior' : '');
   for (const id of ['p-titulo', 'p-lugar', 'p-req']) $(id).disabled = entregada;
   $('panel-pauta').inert = entregada; // lo entregado no se edita: primero se reabre el informe
   $('p-guardar').hidden = entregada;
-  $('p-guardar').disabled = ocupado || !cambios;
-  $('p-publicar').disabled = ocupado || (!cambios && !actual.sinPublicar && actual.estado === 'publicada');
-  $('p-publicar').textContent = actual.publicada ? 'Publicar cambios' : 'Publicar';
-  $('p-publicar').hidden = actual.estado === 'cerrada' || actual.esContrato;
+  $('p-guardar').disabled = ocupado || (!cambios && !faltaPublicar());
   $('p-ciclo').hidden = actual.estado === 'cerrada' || !actual.esContrato;
   $('p-ciclo').disabled = ocupado;
   $('p-donde').textContent = dondeSeVe();
@@ -472,12 +610,12 @@ function pintarBarra(texto) {
 // Un contrato no se publica: al celular van sus ciclos. Sin decirlo, parecía que el proyecto se perdía (Enzo, 2026-12-30).
 function dondeSeVe() {
   if (actual.estado === 'cerrada') return '';
-  if (!actual.esContrato) return actual.estado === 'borrador' ? 'Los técnicos todavía no ven esta pauta en el celular: falta publicarla.' : '';
+  if (!actual.esContrato) return actual.estado === 'borrador' ? 'Los técnicos todavía no ven esta pauta en el celular: presiona «Guardar y publicar».' : '';
   const visibles = actual.ciclos.filter((c) => c.estado === 'publicada').map((c) => c.titulo);
   if (visibles.length) return `Los técnicos ven en el celular: ${visibles.join(', ')}.`;
-  if (actual.ciclos.some((c) => c.estado === 'borrador')) return 'Los técnicos todavía no ven este contrato: su ciclo está en borrador. Ábrelo en «Ciclos e informes» y publícalo.';
+  if (actual.ciclos.some((c) => c.estado === 'borrador')) return 'Los técnicos todavía no ven este contrato: su ciclo está en borrador. Presiona «Guardar y publicar».';
   if (actual.ciclos.length) return 'Los técnicos no ven este contrato ahora: no tiene ciclos en terreno. Crea el siguiente con «Crear ciclo».';
-  return 'Los técnicos todavía no ven este contrato. Arma el programa y después presiona «Crear ciclo»: al celular llega cada ciclo publicado.';
+  return 'Los técnicos todavía no ven este contrato. Arma el programa y presiona «Guardar y publicar»: se crea el ciclo de este mes. Para otro mes, usa «Crear ciclo».';
 }
 
 function cambio() {
@@ -680,8 +818,7 @@ async function accion(hacer, listo) {
   let texto = '';
   let falta = null;
   try {
-    await hacer();
-    texto = listo;
+    texto = (await hacer()) || listo;
   } catch (x) {
     if (x.estado !== 401) $('p-error').textContent = explicar(x);
     if (x.cuerpo?.errores?.includes('nombre')) falta = primeroSinNombre();
@@ -709,8 +846,51 @@ async function cambiarEstado(que) {
   actual = (await pedir('POST', `/api/pautas/${encodeURIComponent(actual.clave)}/${que}`, { version: actual.version })).pauta;
   pintarEditor();
 }
-$('p-guardar').addEventListener('click', () => accion(guardar, 'Guardado'));
-$('p-publicar').addEventListener('click', () => accion(async () => { await guardar(); await cambiarEstado('publicar'); }, 'Publicada: ya se ve en los celulares'));
+// Guardar publica (pedido de Cristóbal, 2026-12-30): no hay un segundo paso que se pueda olvidar. Sin tareas, o cerrado, solo guarda.
+async function guardarYPublicar() {
+  await guardar();
+  if (actual.estado === 'cerrada') return 'Guardado';
+  if (!conTareas(actual) && !actual.publicada && !(actual.ciclos || []).length) return 'Guardado. Los técnicos lo ven «En preparación» hasta que tenga una tarea.';
+  if (!actual.esContrato) {
+    await cambiarEstado('publicar');
+    return 'Publicado: ya se ve en los celulares';
+  }
+  const r = await publicarPrograma(actual.clave, enviado);
+  actual = r.pauta;
+  enviado = structuredClone(actual.contenido);
+  pintarEditor();
+  pintarCiclos();
+  return r.texto;
+}
+const rutaPauta = (clave, que = '') => `/api/pautas/${encodeURIComponent(clave)}${que}`;
+const leerPauta = async (clave) => (await pedir('GET', rutaPauta(clave))).pauta;
+const publicarPauta = async (p) => (await pedir('POST', rutaPauta(p.clave, '/publicar'), { version: p.version })).pauta;
+
+// El programa llega al celular por su ciclo en curso. Si el contrato no tiene ninguno, se crea el del mes. Los
+// siguientes se crean con «Crear ciclo»: corregir un texto entre dos visitas no debe abrir una visita nueva.
+// «antes»: el programa que ya se había llevado al ciclo.
+async function publicarPrograma(clave, antes) {
+  const k = await leerPauta(clave); // un intento anterior pudo quedar a medias
+  let ciclo = cicloEnCurso(k.ciclos, antes, k.contenido);
+  let texto;
+  if (ciclo) {
+    const { contenido, cambio: hay } = llevarAlCiclo(antes, k.contenido, ciclo);
+    if (hay) ciclo = (await pedir('PUT', rutaPauta(ciclo.clave), { version: ciclo.version, titulo: ciclo.titulo, lugar: ciclo.lugar, contenido })).pauta;
+    if (porPublicar(ciclo)) await publicarPauta(ciclo);
+    texto = `Publicado en el ciclo «${ciclo.titulo}»: ya se ve en los celulares`;
+  } else if (!k.ciclos.length) {
+    const mes = hoy().slice(0, 7);
+    ciclo = (await pedir('POST', rutaPauta(clave, '/ciclos'), {
+      nombre: nombreMes(mes), mes, tareas: k.contenido.grupos.flatMap((g) => g.tareas).map((t) => t.id),
+    })).pauta;
+    await publicarPauta(ciclo);
+    texto = `Se creó el ciclo «${ciclo.titulo}» y ya se ve en los celulares`;
+  } else {
+    texto = 'Guardado. No hay un ciclo en curso: llegará a los celulares con «Crear ciclo».';
+  }
+  return { pauta: await leerPauta(clave), texto };
+}
+$('p-guardar').addEventListener('click', () => accion(guardarYPublicar, 'Guardado'));
 $('p-ciclo').addEventListener('click', async () => {
   if (cambios) await accion(guardar, 'Guardado');
   if (!cambios) abrirCicloNuevo(); // si no se pudo guardar, el error ya está a la vista
@@ -1122,8 +1302,10 @@ async function bajarInforme(clave, boton, estado) {
     const titulo = pauta.contrato ? pauta.contrato.titulo : pauta.titulo;
     const bytes = crearDocx(informe, d, titulo, fotos, logo);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
-    const nombre = [d.numero, titulo.slice(0, 80), d.ciclo].filter(Boolean).join(' ').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
-    el('a', { href: url, download: `Preinforme ${nombre} ${d.fecha}.docx` }).click();
+    if (!enEjecucion.length) await traerEnEjecucion(); // se pudo abrir la pauta sin pasar por la lista
+    const req = pauta.contrato ? pauta.contrato.req : pauta.req;
+    const { corto } = enEjecucion.find((p) => p.req === req) || {};
+    el('a', { href: url, download: nombreArchivo({ ...d, corto, titulo }) }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     if (actual && actual.clave === clave) {
       await pintarInforme(malas ? `Descargado, pero ${malas === 1 ? 'una foto no se pudo cargar: está señalada' : `${malas} fotos no se pudieron cargar: están señaladas`} en el Word.` : 'Word descargado.');

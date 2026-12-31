@@ -185,3 +185,16 @@ test('lo entregado no cambia, salvo la factura', async () => {
   assert.equal((await pon({ estados: { M1: { estado: 'operativo' } } })).error, 'entregada');
   assert.equal((await pon({ factura: '1' })).ficha.propios.factura, '1');
 });
+
+test('el técnico ve en preparación lo creado y sin publicar, solo con su nombre', async () => {
+  const m = await conContrato();
+  const ve = async () => { const r = await m.pedir('tp', 'GET', '/api/proyectos'); return [r.proyectos.length, r.enPreparacion]; };
+  const { clave } = m.contrato;
+  assert.deepEqual(await ve(), [0, [{ clave, req: '700', titulo: 'Contrato Ejemplo', lugar: 'X' }]]);
+  const { pauta } = await m.ciclo('Marzo', '2027-03', ['limpieza']);
+  assert.equal((await ve())[1].length, 1); // el ciclo en borrador no sale aparte
+  await m.accion(pauta.clave, 'publicar');
+  assert.deepEqual(await ve(), [1, []]);
+  await m.accion(pauta.clave, 'entregar');
+  assert.deepEqual(await ve(), [0, []]); // ya trabajado: no vuelve a estar en preparación
+});

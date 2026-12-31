@@ -4,6 +4,7 @@
 
 import { respuesta, leerJson } from './http.js';
 import { contratoDe, entregaDe } from './ciclos.js';
+import { pautaVigente } from './eliminadas.js';
 import { CAMPOS_FICHA, CAMPOS_INFORME, valorDe, conectado, buscarRequerimiento, listarProyectos, ErrorQuempin } from './quempin.js';
 
 const REQ = /^[0-9A-Za-z-]{1,20}$/;
@@ -75,7 +76,7 @@ export async function rutaFichas(req, env, ruta, persona) {
 
   const una = /^\/api\/pautas\/([^/]+)\/ficha$/.exec(ruta);
   if (!una || !['PUT', 'POST'].includes(req.method)) return null;
-  const p = await env.DB.prepare('SELECT clave, req FROM pautas WHERE clave = ?').bind(decodeURIComponent(una[1])).first();
+  const p = await pautaVigente(env, decodeURIComponent(una[1]));
   if (!p) return respuesta({ error: 'proyecto' }, 404);
 
   if (req.method === 'POST') { // volver a traer

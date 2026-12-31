@@ -24,11 +24,23 @@ npm run local
 ## Reglas
 
 - **La pauta es del proyecto, no de la persona.** Nadie necesita estar asignado.
-- **Borrador y publicado son copias distintas.** Lo que edita la oficina no llega a los celulares hasta «Publicar».
+- **Borrador y publicado son copias distintas.** Lo que edita la oficina llega a los celulares con «Guardar y publicar», un solo botón, o con «Publicar» en la lista de proyectos (Cristóbal, 2026-12-30). Sin tareas, o con el proyecto cerrado, solo guarda.
+- **El celular muestra todos los proyectos vigentes.** Los que aún no se publican salen al final, «En preparación», con su nombre, lugar y N°, y no se abren (`enPreparacion` en `/api/proyectos`).
 - **La clave no cambia nunca** (`req:<N°>` o `pau:<id>`). El N° puede llegar después: va en la columna `req`.
 - **El id de una tarea tampoco cambia.** El número que se ve (1.1) sale de la posición. No se puede quitar una tarea con fotos o avances.
 - **Avance:** realizadas sobre las que aplican, todas con el mismo peso. Vale la última marca, por la hora en que se hizo.
 - **Un reporte espera** a que suban las fotos de ese proyecto que hay en el mismo celular.
+
+## Compartir y eliminar un proyecto (pedido de CM, 2026-12-30)
+
+Botón ⋯ de cada fila de la oficina, para ingenieros y administradores.
+
+- **Compartir** entrega un enlace del Portal (`enlacePortal` en `app/config.js`), que abre la pauta en su vista «Terreno». Quien lo recibe necesita su cuenta.
+- **Eliminar no borra nada:** anota la pauta en la tabla `eliminadas`. Sale de la oficina, de los celulares y de `/api/export`; las fotos siguen en SharePoint. Lo que un celular tenga por subir igual se recibe.
+- **Se recupera** en «Eliminados», bajo la lista. Un contrato se va y vuelve con sus ciclos.
+- **El N° queda libre** al eliminar. Si otro proyecto lo tomó, el recuperado vuelve sin N°.
+- **Un informe entregado no se elimina:** primero se reabre.
+- Toda consulta nueva sobre `pautas` lleva `VIGENTE` (`servicio/src/eliminadas.js`).
 
 ## Recorrido del técnico (pedido de Enzo, 2026-12-28)
 

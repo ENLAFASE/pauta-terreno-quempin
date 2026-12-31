@@ -4,6 +4,7 @@
 import { respuesta } from './http.js';
 import { iguales, sha256 } from './cuentas.js';
 import { avances } from './pautas.js';
+import { VIGENTE } from './eliminadas.js';
 import { expandir, resumir, avanceTarea, etapaDe } from '../../app/pauta.js';
 
 export async function exportar(req, env) {
@@ -17,7 +18,7 @@ export async function exportar(req, env) {
         json_extract(f.propios, '$.numero') AS numero, json_extract(f.quempin, '$.numero') AS deQuempin, f.req AS fichaReq,
         json_extract(f.propios, '$.factura') AS factura
       FROM pautas p LEFT JOIN ciclos c ON c.clave = p.clave LEFT JOIN pautas k ON k.clave = c.contrato LEFT JOIN fichas f ON f.clave = p.clave
-      WHERE p.publicado IS NOT NULL AND p.clave NOT IN (SELECT clave FROM contratos) ORDER BY p.clave`),
+      WHERE p.publicado IS NOT NULL AND p.clave NOT IN (SELECT clave FROM contratos) AND ${VIGENTE} ORDER BY p.clave`),
     // Quién estuvo cada día: por sus fotos o por su reporte.
     env.DB.prepare(`SELECT clave, visita, autor AS por, 0 AS reporto FROM fotos
       UNION SELECT clave, visita, por, 1 FROM eventos WHERE tipo = 'reporte' ORDER BY 1, 2, 3, 4`),

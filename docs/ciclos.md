@@ -18,10 +18,11 @@
 
 ## Contratos
 
-- **Programa:** grupos (equipos o recintos) y tareas, cada uno con su periodicidad. Una tarea puede tener una distinta a la de su grupo. No se publica a los celulares: ahí llegan los ciclos publicados. La oficina lo dice bajo el título y ofrece «Crear ciclo» en el lugar de «Publicar».
+- **Programa:** grupos (equipos o recintos) y tareas, cada uno con su periodicidad. Una tarea puede tener una distinta a la de su grupo. No se publica a los celulares: ahí llegan los ciclos publicados. La oficina lo dice bajo el título.
 - **Nuevo ciclo:** se elige el mes y vienen marcadas las tareas que tocan, según el último ciclo en que se hicieron. El ingeniero ajusta el alcance y elige «Crear y publicar» o «Guardar como borrador». Una visita correctiva es un ciclo sin tareas del programa; se le agregan en su pauta.
 - Lo que quedó sin hacer en un ciclo ya cerrado vuelve a tocar en el siguiente.
-- Cambiar el programa no cambia los ciclos ya creados.
+- **«Guardar y publicar» en el programa** (Cristóbal, 2026-12-30), o «Publicar» en la lista: sin ciclos, crea y publica el del mes, con todas las tareas. Con un ciclo en curso (el más reciente que ven los técnicos, sin entregar), le lleva lo que cambió y lo publica. Si todos están entregados o cerrados, solo guarda: el próximo se crea con «Crear ciclo».
+- Lo ajustado a mano en un ciclo se respeta, y una tarea con fotos o avances no se quita de él. Los demás ciclos no cambian (`app/oficina/programa.js`).
 - El ciclo hereda los datos del contrato (cliente, tipo de informe, alcance). El N° Doc., la fecha, las observaciones y la factura son suyos.
 - La modalidad se puede corregir mientras no haya ciclos, fotos ni una versión publicada.
 

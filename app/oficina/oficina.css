@@ -89,3 +89,11 @@ fieldset { border: 1px solid var(--borde); border-radius: 8px; margin: 0 0 12px;
 .elegir b { color: var(--naranjo-texto); } .elegir small { grid-column: 2; font-weight: 400; color: var(--suave); }
 .enlace { min-height: 0; padding: 6px 0; border: 0; background: none; color: var(--naranjo-texto); } .enlace:hover { background: none; text-decoration: underline; }
 #n-datos input[readonly] { background: var(--superficie); }
+/* Opciones de cada proyecto (⋯). El menú es un popover: la caja de la tabla no lo corta */
+td.opciones { width: 54px; padding-inline: 4px; text-align: right; } td.opciones button { min-width: 40px; padding: 0; border-color: transparent; background: none; font-size: 1.25rem; line-height: 1; } td.opciones button:hover { border-color: var(--borde); }
+.menu { position: fixed; inset: auto; margin: 0; padding: 6px; min-width: 170px; border: 1px solid var(--borde); border-radius: 10px; background: var(--fondo); color: var(--texto); box-shadow: 0 8px 24px rgb(0 0 0 / .3); }
+.menu button { display: block; width: 100%; border: 0; background: none; text-align: left; } .menu button:hover, .menu button:focus-visible { background: var(--superficie); outline-offset: -3px; } .menu .peligro { color: var(--error); }
+.boton { display: inline-flex; align-items: center; min-height: 38px; padding: 6px 14px; border: 1px solid var(--borde); border-radius: 8px; color: inherit; font-weight: 700; text-decoration: none; } .boton:hover { background: var(--superficie); }
+#d-compartir .acciones { flex-wrap: wrap; } #ver-eliminados { margin-top: 12px; }
+.eliminados { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; } .eliminados li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--borde); } .eliminados span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .eliminados small { display: block; color: var(--suave); }
+.publicar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }

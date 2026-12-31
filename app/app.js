@@ -847,8 +847,16 @@ function pintarProyectos(cola) {
       el('span', {}, `${r.realizadas} de ${r.total} tareas · ${cuantas(r.fotos, 'foto', 'fotos')}`),
       r.porCorregir ? el('small', { className: 'falta' }, `${cuantas(r.porCorregir, 'tarea', 'tareas')} por corregir`) : null);
   }));
-  if (!vistos.length) {
-    caja.append(el('p', { className: 'vacia' }, proyectos.proyectos.length ? 'Ningún proyecto coincide con la búsqueda.' : 'Todavía no hay pautas publicadas.'));
+  // Lo que la oficina ya creó y aún no publica: se ve, pero no se abre (pedido de Cristóbal, 2026-12-30).
+  const preparando = proyectos.enPreparacion || [];
+  const porVenir = buscar(preparando, $('buscar').value);
+  if (porVenir.length) {
+    caja.append(el('h2', {}, 'En preparación'), el('p', { className: 'nota' }, 'La oficina todavía no publica sus tareas.'),
+      ...porVenir.map((p) => el('div', { className: 'tarjeta preparando' }, el('b', {}, p.titulo),
+        el('span', {}, [p.lugar, p.req && `N° ${p.req}`].filter(Boolean).join(' · ')))));
+  }
+  if (!vistos.length && !porVenir.length) {
+    caja.append(el('p', { className: 'vacia' }, proyectos.proyectos.length || preparando.length ? 'Ningún proyecto coincide con la búsqueda.' : 'Todavía no hay pautas publicadas.'));
   }
 }
 

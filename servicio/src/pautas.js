@@ -5,6 +5,7 @@ import { respuesta, leerJson } from './http.js';
 import { borrarArchivo } from './graph.js';
 import { esContrato, contratoDe, marcarContrato, cambiarModalidad, crearCiclo, eventoEntrega, entregaDe, historialDe } from './ciclos.js';
 import { expandir, MAX_UNIDADES } from '../../app/pauta.js';
+import { VIGENTE, pautaVigente, estaEliminada, listarEliminadas, eliminarPauta, recuperarPauta } from './eliminadas.js';
 import { rutaFichas, leerFichaDe, traerFicha } from './fichas.js';
 
 export const CLAVE = /^(req|tag|pau):[^\s/\\]{1,80}$/;
@@ -157,14 +158,16 @@ export async function rutaPautas(req, env, ruta, persona) {
   if (metodo === 'POST' && ruta === '/api/pautas') return crearPauta(req, env, persona);
   const ficha = await rutaFichas(req, env, ruta, persona);
   if (ficha) return ficha;
-  const una = /^\/api\/pautas\/([^/]+?)(?:\/(publicar|cerrar|reabrir|entregar|modalidad|ciclos))?$/.exec(ruta);
+  const una = /^\/api\/pautas\/([^/]+?)(?:\/(publicar|cerrar|reabrir|entregar|modalidad|ciclos|eliminar|recuperar))?$/.exec(ruta);
   if (!una) return null;
   const clave = decodeURIComponent(una[1]);
   if (metodo === 'GET' && !una[2]) return leerPauta(env, clave);
   if (metodo === 'PUT' && !una[2]) return guardarPauta(req, env, clave, persona);
-  if (metodo === 'POST' && (una[2] === 'ciclos' || una[2] === 'modalidad')) {
-    const p = await env.DB.prepare('SELECT * FROM pautas WHERE clave = ?').bind(clave).first();
+  if (metodo === 'POST' && una[2] === 'recuperar') return recuperarPauta(env, clave);
+  if (metodo === 'POST' && ['ciclos', 'modalidad', 'eliminar'].includes(una[2])) {
+    const p = await pautaVigente(env, clave);
     if (!p) return respuesta({ error: 'proyecto' }, 404);
+    if (una[2] === 'eliminar') return eliminarPauta(env, p, ((await leerJson(req)) || {}).version, persona);
     if (una[2] === 'ciclos') {
       const r = await crearCiclo(req, env, p, persona);
       return r.error || leerPauta(env, r.clave);
@@ -253,11 +256,19 @@ async function listarProyectos(env) {
     `SELECT p.clave, COALESCE(k.req, p.req) AS req, COALESCE(k.titulo, p.titulo) AS titulo, p.lugar, p.publicado, p.publicada,
             CASE WHEN k.clave IS NULL THEN NULL ELSE p.titulo END AS ciclo
        FROM pautas p LEFT JOIN ciclos c ON c.clave = p.clave LEFT JOIN pautas k ON k.clave = c.contrato
-      WHERE p.estado = 'publicada' ORDER BY 3, c.mes`,
+      WHERE p.estado = 'publicada' AND ${VIGENTE} ORDER BY 3, c.mes`,
+  ).all();
+  // Lo creado que los técnicos todavía no pueden abrir, solo con su nombre. Un contrato sale mientras ninguno de sus ciclos se haya publicado.
+  const { results: enPreparacion } = await env.DB.prepare(
+    `SELECT p.clave, p.req, p.titulo, p.lugar FROM pautas p
+      WHERE p.estado = 'borrador' AND p.publicado IS NULL AND ${VIGENTE} AND p.clave NOT IN (SELECT clave FROM ciclos)
+        AND NOT EXISTS (SELECT 1 FROM ciclos c JOIN pautas x ON x.clave = c.clave WHERE c.contrato = p.clave AND x.publicado IS NOT NULL)
+      ORDER BY p.titulo`,
   ).all();
   const avance = await avances(env);
   return respuesta({
     t: new Date().toISOString(),
+    enPreparacion,
     proyectos: results.map((p) => ({ ...p, publicado: undefined, ...JSON.parse(p.publicado), avance: avance(p.clave) })),
   });
 }
@@ -384,14 +395,14 @@ async function conInforme(env, filtro = '1 = 1', ...valores) {
            json_extract(f.propios, '$.factura') AS factura
       FROM pautas p LEFT JOIN ciclos c ON c.clave = p.clave LEFT JOIN pautas k ON k.clave = c.contrato
            LEFT JOIN contratos x ON x.clave = p.clave LEFT JOIN fichas f ON f.clave = p.clave
-     WHERE ${filtro} ORDER BY p.modificado DESC`).bind(...valores).all();
+     WHERE ${filtro} AND ${VIGENTE} ORDER BY p.modificado DESC`).bind(...valores).all();
   const avance = await avances(env);
   return results.map(({ k_clave: clave, k_titulo: titulo, k_req: req, x_clave: contrato, numero, factura, ...p }) => ({
     ...comoPauta(p, avance(p.clave)), esContrato: Boolean(contrato), contrato: clave ? { clave, titulo, req } : null, informe: { numero, factura },
   }));
 }
 
-const listarPautas = async (env) => respuesta({ pautas: await conInforme(env) });
+const listarPautas = async (env) => respuesta({ pautas: await conInforme(env), eliminadas: await listarEliminadas(env) });
 
 async function leerPauta(env, clave) {
   const [p] = await conInforme(env, 'p.clave = ?', clave);
@@ -423,7 +434,8 @@ async function crearPauta(req, env, persona) {
     if (otro) return respuesta({ error: 'req-ocupado', clave: otro.clave, titulo: otro.titulo }, 409);
   }
   // La clave no cambia nunca. Si el N° llega después, se guarda en «req» y las fotos siguen en su lugar.
-  const clave = ficha.req ? `req:${ficha.req}` : `pau:${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;
+  // La de un proyecto eliminado sigue siendo suya: de ella cuelgan sus fotos.
+  const clave = ficha.req && !(await estaEliminada(env, `req:${ficha.req}`)) ? `req:${ficha.req}` : `pau:${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;
   const ahora = new Date().toISOString();
   const r = await env.DB.prepare(
     `INSERT INTO pautas (clave, req, titulo, lugar, estado, version, contenido, creado, creado_por, modificado, modificado_por)
@@ -454,7 +466,7 @@ async function guardarPauta(req, env, clave, persona) {
   const c = normalizarContenido(d && d.contenido);
   errores.push(...c.errores);
   if (errores.length) return respuesta({ error: 'datos', errores }, 400);
-  const p = await env.DB.prepare('SELECT * FROM pautas WHERE clave = ?').bind(clave).first();
+  const p = await pautaVigente(env, clave);
   if (!p) return respuesta({ error: 'proyecto' }, 404);
   if (p.version !== d.version) return respuesta({ error: 'version', por: p.modificado_por }, 409);
   if (await entregaDe(env, clave)) return respuesta({ error: 'entregada' }, 409);
@@ -476,7 +488,7 @@ async function guardarPauta(req, env, clave, persona) {
 
 async function cambiarEstado(req, env, clave, accion, persona) {
   const d = await leerJson(req);
-  const p = await env.DB.prepare('SELECT * FROM pautas WHERE clave = ?').bind(clave).first();
+  const p = await pautaVigente(env, clave);
   if (!p) return respuesta({ error: 'proyecto' }, 404);
   if (!d || p.version !== d.version) return respuesta({ error: 'version', por: p.modificado_por }, 409);
   const ahora = new Date().toISOString();
@@ -484,7 +496,7 @@ async function cambiarEstado(req, env, clave, accion, persona) {
   if (await esContrato(env, clave)) {
     // El programa no se publica: al celular van los ciclos.
     if (accion === 'publicar' || accion === 'entregar') return respuesta({ error: 'es-contrato' }, 400);
-    if (accion === 'cerrar' && await env.DB.prepare("SELECT 1 FROM ciclos c JOIN pautas p ON p.clave = c.clave WHERE c.contrato = ? AND p.estado = 'publicada'").bind(clave).first()) {
+    if (accion === 'cerrar' && await env.DB.prepare(`SELECT 1 FROM ciclos c JOIN pautas p ON p.clave = c.clave WHERE c.contrato = ? AND p.estado = 'publicada' AND ${VIGENTE}`).bind(clave).first()) {
       return respuesta({ error: 'ciclos-abiertos' }, 409);
     }
     r = env.DB.prepare(`UPDATE pautas SET estado = '${accion === 'cerrar' ? 'cerrada' : 'borrador'}', version = version + 1,
@@ -507,8 +519,8 @@ async function cambiarEstado(req, env, clave, accion, persona) {
 
 // Copia completa de lo que vive en D1, sin cuentas ni sesiones.
 async function respaldo(env) {
-  const [pautas, contratos, ciclos, fichas, fotos, eventos] = await env.DB.batch(
-    ['pautas', 'contratos', 'ciclos', 'fichas', 'fotos', 'eventos'].map((t) => env.DB.prepare(`SELECT * FROM ${t}`)),
+  const [pautas, contratos, ciclos, fichas, fotos, eventos, eliminadas] = await env.DB.batch(
+    ['pautas', 'contratos', 'ciclos', 'fichas', 'fotos', 'eventos', 'eliminadas'].map((t) => env.DB.prepare(`SELECT * FROM ${t}`)),
   );
-  return respuesta({ generado: new Date().toISOString(), pautas: pautas.results, contratos: contratos.results, ciclos: ciclos.results, fichas: fichas.results, fotos: fotos.results, eventos: eventos.results });
+  return respuesta({ generado: new Date().toISOString(), pautas: pautas.results, contratos: contratos.results, ciclos: ciclos.results, fichas: fichas.results, fotos: fotos.results, eventos: eventos.results, eliminadas: eliminadas.results });
 }
