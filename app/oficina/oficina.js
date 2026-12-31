@@ -9,13 +9,14 @@ import {
   nombreMes, tareasQueTocan, etapaDe,
 } from '../pauta.js';
 import { PLANTILLAS } from './plantillas.js';
-import { cadaDe, cicloEnCurso, correrGrupo, correrTarea, llevarAlCiclo, moverTarea } from './programa.js';
+import { cadaComun, cadaDe, cicloEnCurso, correrGrupo, correrTarea, heredarCada, llevarAlCiclo, moverTarea, nombreLibre, ponerCada, proximoCiclo,
+  sinFrecuencia, sumarMeses } from './programa.js';
 import { armarInforme, textoPartidas, crearDocx, datosDeFicha, CAMPOS_FICHA, CAMPOS_INFORME, TIPOS_INFORME, TIPOS_MANTENIMIENTO,
   ESTADOS_EQUIPO, leerEquipos, escribirEquipos, historialHasta, nombreArchivo } from './informe.js';
 
 const $ = (id) => document.getElementById(id);
 // La clase es la etapa: ver etapaDe() en pauta.js.
-const ETAPA = { borrador: 'Borrador', terreno: 'En terreno', 'por-revisar': 'Por revisar', lista: 'Lista para informe', entregada: 'Entregada, sin factura', facturada: 'Facturada', cerrada: 'Cerrada', contrato: 'Contrato', 'contrato-cerrado': 'Contrato cerrado' };
+const ETAPA = { borrador: 'Borrador', terreno: 'En terreno', 'por-revisar': 'Por revisar', lista: 'Lista para informe', entregada: 'Entregada, sin factura', facturada: 'Facturada', cerrada: 'Cerrada', contrato: 'Mantención programada', 'contrato-cerrado': 'Programa cerrado' };
 const NOMBRE_CADA = { 0: 'En todos los ciclos', 1: 'Mensual', 2: 'Cada 2 meses', 3: 'Trimestral', 4: 'Cada 4 meses', 6: 'Semestral', 12: 'Anual', 24: 'Cada 2 años' };
 const REVISION = { aprobada: 'Aprobada', rechazada: 'Por corregir', 'por-revisar': 'Por revisar' };
 const MOMENTO = { antes: 'Antes', durante: 'Durante', despues: 'Después', otro: 'Otro' };
@@ -83,7 +84,7 @@ function explicar(e) {
     case 'version': return `${c.por || 'Otra persona'} cambió esta pauta mientras la editabas. Copia lo que necesites, vuelve a Proyectos y ábrela de nuevo.`;
     case 'req-ocupado': return `El N° ya lo usa ${c.titulo ? `«${c.titulo}»` : 'otro proyecto'}.`;
     case 'con-evidencia': return `No se puede quitar porque ya tiene fotos o avances: ${c.tareas.slice(0, 5).map((t) => `«${t}»`).join(', ')}${c.tareas.length > 5 ? ` y ${c.tareas.length - 5} más` : ''}. Para recuperarlo, vuelve a Proyectos sin guardar y abre la pauta de nuevo.`;
-    case 'sin-tareas': return 'Agrega al menos un ítem antes de publicar.';
+    case 'sin-tareas': return 'Agrega al menos una tarea antes de publicar.';
     case 'requerimiento': return 'Ese N° de requerimiento no existe en Quempin.';
     case 'quempin': return 'Quempin no respondió. Intenta de nuevo en un momento.';
     case 'sin-conexion': return 'La conexión con Quempin todavía no está configurada.';
@@ -96,8 +97,8 @@ function explicar(e) {
     case 'permiso': return 'Tu cuenta no puede editar pautas.';
     case 'datos': return c.errores.includes('titulo') ? 'Falta el nombre del proyecto.'
       : c.errores.includes('req') ? 'El N° de requerimiento solo lleva letras, números y guion.'
-        : c.errores.includes('nombre') ? 'Hay un grupo o un ítem sin nombre.' : c.errores.includes('unidades') ? `Revisa las unidades: cada equipo lleva nombre y entre 2 y ${MAX_UNIDADES} unidades.`
-          : c.errores.includes('tareas') ? 'La pauta quedó demasiado larga. Contando cada unidad, el máximo es de 2.000 ítems.' : 'Hay datos que no se pueden guardar.';
+        : c.errores.includes('nombre') ? 'Hay un grupo o una tarea sin nombre.' : c.errores.includes('unidades') ? `Revisa las unidades: cada equipo lleva nombre y entre 2 y ${MAX_UNIDADES} unidades.`
+          : c.errores.includes('tareas') ? 'La pauta quedó demasiado larga. Contando cada unidad, el máximo es de 2.000 tareas.' : 'Hay datos que no se pueden guardar.';
     default: return `El servicio no pudo hacerlo (${e.message}). Intenta de nuevo.`;
   }
 }
@@ -287,10 +288,13 @@ function pintarLista(error) {
   $('filas').replaceChildren(...vistas.map((p) => {
     const r = resumenDe(p);
     if (p.esContrato) {
-      const n = pautas.filter((x) => x.contrato && x.contrato.clave === p.clave).length;
+      const suyos = pautas.filter((x) => x.contrato && x.contrato.clave === p.clave);
+      const n = suyos.length;
+      const proximo = n && p.estado !== 'cerrada' ? proximoCiclo(p.contenido.grupos, suyos, mesActual()) : null;
       return el('tr', { className: 'fila-contrato' }, el('td', { className: 'num' }, fichaReq(p)),
         el('td', {}, el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, p.titulo), el('small', {}, p.lugar)),
-        el('td', {}, chapaEtapa(p, r)), el('td', { colSpan: 4, className: 'suave' }, n || p.estado === 'cerrada' ? `${n} ${n === 1 ? 'ciclo' : 'ciclos'}` : botonPublicar(p)), celdaOpciones(p));
+        el('td', {}, chapaEtapa(p, r)), el('td', { colSpan: 4, className: 'suave' }, ...(n || p.estado === 'cerrada' ? [`${n} ${n === 1 ? 'ciclo' : 'ciclos'}`, proximo ? ' · ' : '',
+          proximo ? (proximo.mes === mesActual() ? el('b', {}, 'Toca este mes') : `Próximo: ${nombreMes(proximo.mes)}`) : ''] : [botonPublicar(p)])), celdaOpciones(p));
     }
     return el('tr', { className: p.contrato ? 'fila-ciclo' : '' },
       el('td', { className: 'num' }, p.contrato ? '' : fichaReq(p)),
@@ -533,21 +537,34 @@ function opcionesInicio() {
   pintarInicio();
 }
 const inicio = () => $('f-nuevo').querySelector('[name="inicio"]:checked').value;
-function contenidoInicio() {
+function partida() {
   const como = inicio();
-  if (como === 'pegar') return { grupos: leerLista($('n-pegar').value) };
   if (como === 'plantilla') return copiarContenido(PLANTILLAS.find((p) => p.id === $('n-plantilla').value));
   if (como === 'copiar') return copiarContenido(pautas.find((p) => p.clave === $('n-copiar').value).contenido);
-  return { grupos: [] };
+  return { grupos: leerLista($('n-pegar').value) };
+}
+const cadaElegida = () => $('f-nuevo').querySelector('[name="n-cada"]:checked')?.value;
+function contenidoInicio() {
+  const c = partida();
+  if (!$('n-contrato').checked) sinFrecuencia(c.grupos);
+  else if (cadaElegida() !== 'varia') {
+    if (!c.grupos.length) c.grupos.push(grupoNuevo('Tareas')); // sin tareas todavía, la frecuencia espera en su grupo
+    ponerCada(c.grupos, Number(cadaElegida()));
+  }
+  return c;
 }
 function pintarInicio() {
   const como = inicio();
   for (const c of ['plantilla', 'copiar', 'pegar']) $(`n-${c}`).hidden = c !== como;
-  const g = contenidoInicio().grupos;
+  const g = partida().grupos;
+  // Lo copiado puede traer su frecuencia: se conserva, salvo que se elija otra
+  if (como === 'copiar' && !cadaElegida() && g.some((x) => x.cada || x.tareas.some((t) => t.cada))) $('f-nuevo').querySelector('[name="n-cada"][value="varia"]').checked = true;
+  $('n-caja-cada').hidden = $('n-caja-cada').disabled = !$('n-contrato').checked; // desactivada no se exige
+  $('n-cada-nota').textContent = cadaElegida() === 'varia' ? 'La eliges en el paso siguiente, para todas o tarea por tarea.' : 'Si alguna tarea va distinta, la cambias después.';
   const n = g.reduce((s, x) => s + x.tareas.length, 0);
   $('n-cuenta').textContent = g.length ? `${g.length} ${g.length === 1 ? 'grupo' : 'grupos'}, ${n} ${n === 1 ? 'tarea' : 'tareas'}` : '';
 }
-for (const r of $('f-nuevo').querySelectorAll('[name="inicio"]')) r.addEventListener('change', pintarInicio);
+for (const r of $('f-nuevo').querySelectorAll('[name="inicio"], [name="modalidad"], [name="n-cada"]')) r.addEventListener('change', pintarInicio);
 for (const c of ['plantilla', 'copiar', 'pegar']) $(`n-${c}`).addEventListener('input', pintarInicio);
 
 // Con el N° se completan nombre y lugar desde Quempin. No se pisa lo que la persona ya escribió.
@@ -597,6 +614,7 @@ function abrirPauta(p) {
   enviado = structuredClone(p.contenido);
   cambios = false;
   elegido = null;
+  verFicha(false);
   $('p-titulo').value = p.titulo;
   $('p-lugar').value = p.lugar;
   $('p-req').value = p.req || '';
@@ -606,6 +624,8 @@ function abrirPauta(p) {
   $('p-volver').textContent = ciclo ? '← Contrato' : '← Proyectos';
   $('p-nombre-titulo').textContent = ciclo ? 'Ciclo' : p.esContrato ? 'Contrato' : 'Proyecto';
   $('p-caja-req').hidden = ciclo;
+  $('p-ficha-titulo').textContent = ciclo ? 'Nombre y lugar' : 'Nombre, lugar y N° de requerimiento';
+  $('p-ficha').open = p.esContrato || !p.titulo;
   $('t-ciclos').hidden = !p.esContrato;
   $('t-avance').hidden = p.esContrato;
   $('t-terreno').hidden = p.esContrato;
@@ -667,15 +687,15 @@ function pintarBarra(texto) {
   $('p-estado').textContent = ETAPA[etapa];
   // La modalidad se puede corregir mientras el proyecto no se haya usado.
   $('p-modalidad').hidden = enPestana !== 'pauta' || Boolean(actual.contrato || actual.publicada || (actual.ciclos && actual.ciclos.length) || actual.estado === 'cerrada');
-  $('p-modalidad').textContent = actual.esContrato ? 'Cambiar a trabajo único' : 'Cambiar a contrato por ciclos';
+  $('p-modalidad').textContent = actual.esContrato ? 'Cambiar a trabajo único' : 'Cambiar a mantención programada';
   $('p-guardar').textContent = actual.estado === 'cerrada' ? 'Guardar' : 'Guardar y publicar';
   $('p-guardado').textContent = texto || (cambios ? 'Cambios sin guardar'
     : actual.estado === 'publicada' && actual.sinPublicar ? 'Los celulares ven la versión anterior' : '');
   for (const id of ['p-titulo', 'p-lugar', 'p-req']) $(id).disabled = entregada;
-  $('panel-pauta').inert = entregada; // lo entregado no se edita: primero se reabre el informe
+  if ($('programa').classList.contains('solo-lectura') !== entregada) pintarEditor();
   $('p-guardar').hidden = entregada || (enPestana !== 'pauta' && !cambios && !faltaPublicar());
   $('p-guardar').disabled = ocupado || (!cambios && !faltaPublicar());
-  $('p-ciclo').hidden = actual.estado === 'cerrada' || !actual.esContrato;
+  $('p-ciclo').hidden = actual.estado === 'cerrada' || !actual.esContrato || enPestana === 'ciclos'; // ahí está con el mes que toca
   $('p-ciclo').disabled = ocupado;
   $('p-donde').textContent = dondeSeVe();
   $('p-donde').hidden = !$('p-donde').textContent;
@@ -689,7 +709,10 @@ function pintarBarra(texto) {
 // Un contrato no se publica: al celular van sus ciclos. Sin decirlo, parecía que el proyecto se perdía (Enzo, 2026-12-30).
 function dondeSeVe() {
   if (actual.estado === 'cerrada') return '';
-  if (!actual.esContrato) return actual.estado === 'borrador' ? 'Los técnicos todavía no ven esta pauta en el celular: presiona «Guardar y publicar».' : '';
+  if (!actual.esContrato) {
+    if (actual.estado !== 'borrador') return '';
+    return `Los técnicos todavía no ven esta pauta en el celular: ${conTareas(actual) ? '' : 'agrega sus tareas y '}presiona «Guardar y publicar».`;
+  }
   const visibles = actual.ciclos.filter((c) => c.estado === 'publicada').map((c) => c.titulo);
   if (visibles.length) return `Los técnicos ven en el celular: ${visibles.join(', ')}.`;
   if (actual.ciclos.some((c) => c.estado === 'borrador')) return 'Los técnicos todavía no ven este contrato: su ciclo está en borrador. Presiona «Guardar y publicar».';
@@ -716,54 +739,21 @@ function campo(objeto, nombre, props = {}) {
   return e;
 }
 
-function botonesMover(lista, i, que, quitar) {
-  const mover = (d) => { [lista[i], lista[i + d]] = [lista[i + d], lista[i]]; cambio(); pintarEditor(); };
-  return el('div', { className: 'mover' },
-    el('button', { type: 'button', textContent: '↑', aria: `Subir ${que}`, title: 'Subir', disabled: i === 0, onclick: () => mover(-1) }),
-    el('button', { type: 'button', textContent: '↓', aria: `Bajar ${que}`, title: 'Bajar', disabled: i === lista.length - 1, onclick: () => mover(1) }),
-    el('button', { type: 'button', textContent: '✕', aria: `Quitar ${que}`, title: 'Quitar', onclick: quitar }));
-}
-
 function pintarEditor(enfocar) {
-  const grupos = actual.contenido.grupos;
-  $('programa').hidden = !actual.esContrato;
-  $('p-herramientas').hidden = actual.esContrato;
-  $('p-unidades').hidden = $('pr-unidades').hidden = !grupos.length;
+  // Lo entregado se puede leer, pero no editar: primero se reabre el informe
+  const leer = Boolean(actual.avance.entrega);
+  $('programa').classList.toggle('solo-lectura', leer);
+  $('equipos').inert = leer;
+  $('pr-agregar').hidden = $('pr-grupo-pie').hidden = leer;
+  $('pr-unidades').hidden = !actual.contenido.grupos.length;
   pintarEquipos();
-  if (actual.esContrato) {
-    $('grupos').replaceChildren();
-    $('sin-grupos').hidden = true;
-    if (enfocar) elegido = enfocar;
-    pintarPrograma();
-    if (enfocar) enfocarFicha();
-    return;
-  }
-  $('sin-grupos').hidden = grupos.length > 0;
-  $('grupos').replaceChildren(...grupos.map((g, i) => el('section', { className: 'grupo' },
-    el('div', { className: 'grupo-cabeza' },
-      el('span', { className: 'numero', textContent: String(i + 1) }),
-      campo(g, 'nombre', { id: `x-${g.id}`, placeholder: 'Nombre del grupo: servicio, equipo o recinto', maxLength: 200, aria: `Nombre del grupo ${i + 1}` }),
-      botonesMover(grupos, i, 'grupo', () => {
-        if (g.tareas.length && !confirm(`¿Quitar «${g.nombre || 'este grupo'}» con sus ${g.tareas.length} ítems?`)) return;
-        grupos.splice(i, 1); limpiarEquipos(); cambio(); pintarEditor();
-      })),
-    selectorEquipo(g),
-    g.tareas.length ? el('div', { className: 'tarea titulos' }, el('span'), el('span', {}, 'Ítem e indicaciones'), el('span', {}, 'Cantidad'), el('span', {}, 'Fotos mín.'), el('span')) : null,
-    ...g.tareas.map((t, k) => el('div', { className: 'tarea' },
-      el('span', { className: 'numero', textContent: `${i + 1}.${k + 1}` }),
-      el('div', { className: 'cuerpo' },
-        campo(t, 'nombre', { id: `x-${t.id}`, placeholder: 'Qué hay que hacer', maxLength: 300, aria: `Ítem ${i + 1}.${k + 1}` }),
-        campo(t, 'indicaciones', { filas: 1, placeholder: 'Indicaciones para el técnico (opcional)', maxLength: 2000, aria: `Indicaciones del ítem ${i + 1}.${k + 1}` })),
-      campo(t, 'cantidad', { placeholder: '2 un.', maxLength: 40, aria: `Cantidad del ítem ${i + 1}.${k + 1}` }),
-      campo(t, 'fotosMin', { type: 'number', min: 0, max: 20, aria: `Fotos mínimas del ítem ${i + 1}.${k + 1}` }),
-      botonesMover(g.tareas, k, 'ítem', () => { g.tareas.splice(k, 1); cambio(); pintarEditor(); }))),
-    el('div', { className: 'pie-grupo' }, el('button', { type: 'button', textContent: 'Agregar ítem', onclick: () => {
-      const t = tareaNueva(); g.tareas.push(t); cambio(); pintarEditor(t.id);
-    } })))));
-  if (enfocar) $(`x-${enfocar}`).focus();
+  if (enfocar) { elegido = enfocar; verFicha(true); }
+  pintarPrograma();
+  if (enfocar) enfocarFicha();
 }
 
-// ---------- Programa de un contrato: la lista y la ficha de lo elegido (maqueta A, 2026-12-31) ----------
+// ---------- Las tareas: la lista y la ficha de la elegida (maqueta A, 2026-12-31) ----------
+// La misma pantalla para un trabajo único, un ciclo y el programa de un contrato: solo el programa pide cada cuánto.
 
 const CADA_COMUN = [1, 3, 6, 12];
 const contarFotos = (n) => (n ? `${n} ${n === 1 ? 'foto' : 'fotos'}` : 'sin fotos');
@@ -782,15 +772,46 @@ function pintarPrograma() {
     const g = actual.contenido.grupos.find((x) => x.tareas.length) || actual.contenido.grupos[0];
     elegido = g ? (g.tareas[0] || g).id : null;
   }
+  $('programa').classList.toggle('sin-cada', !actual.esContrato);
+  pintarCadaTodas();
   pintarListaPrograma();
   pintarFichaPrograma();
 }
 
-function elegir(id, llevar) {
-  elegido = id;
+// En una pantalla angosta se ve la lista o la ficha, no las dos.
+const angosta = () => matchMedia('(max-width: 900px)').matches;
+const verFicha = (si) => $('programa').classList.toggle('con-ficha', si);
+function volverALista() {
+  verFicha(false);
+  const b = $('pr-lista').querySelector('[aria-current]');
+  b?.scrollIntoView({ block: 'center' });
+  b?.focus({ preventScroll: true });
+}
+
+// Una sola frecuencia para todo el programa, sin ir tarea por tarea.
+function pintarCadaTodas() {
+  const { grupos } = actual.contenido;
+  $('pr-caja-cada').hidden = !actual.esContrato || !grupos.length;
+  const comun = cadaComun(grupos);
+  $('pr-cada').replaceChildren(...(comun === null ? [el('option', { value: '' }, 'Según cada tarea')] : []),
+    ...Object.entries(NOMBRE_CADA).map(([v, n]) => el('option', { value: v }, n)));
+  $('pr-cada').value = comun === null ? '' : String(comun);
+}
+$('pr-cada').addEventListener('change', () => {
+  const v = $('pr-cada').value;
+  if (v === '') return;
+  const { grupos } = actual.contenido;
+  if (cadaComun(grupos) === null && !confirm(`Hay tareas con frecuencias distintas. ¿Dejar todas en «${NOMBRE_CADA[v]}»?`)) { pintarCadaTodas(); return; }
+  ponerCada(grupos, Number(v));
+  cambio();
   pintarPrograma();
-  // En una pantalla angosta la ficha queda debajo de la lista
-  if (llevar && matchMedia('(max-width: 900px)').matches) enfocarFicha();
+});
+
+function elegir(id) {
+  elegido = id;
+  verFicha(true);
+  pintarPrograma();
+  if (angosta()) enfocarFicha();
 }
 function enfocarFicha() {
   $('pr-ficha').scrollIntoView({ block: 'nearest' });
@@ -803,25 +824,29 @@ function pintarListaPrograma() {
   const lista = $('pr-lista');
   const enfocada = lista.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   const filas = grupos.flatMap((g, i) => [filaPrograma(g, null, i), ...g.tareas.map((t, k) => filaPrograma(g, t, i, k))]);
-  lista.replaceChildren(...(filas.length ? filas : [el('p', { className: 'vacio' }, 'Este programa está vacío. Agrega un grupo por equipo o recinto, con sus tareas y cada cuánto se hacen.')]));
+  lista.replaceChildren(...(filas.length ? filas : [el('div', { className: 'vacio' }, el('p', {}, 'Todavía no hay tareas. ¿Cómo quieres agregarlas?'),
+    el('div', { className: 'empezar' },
+      el('button', { type: 'button', className: 'principal', onclick: () => $('pr-pegar').click() }, 'Escribir o pegar una lista'),
+      el('button', { type: 'button', onclick: () => $('pr-copiar').click() }, 'Usar plantilla o copiar otra pauta'),
+      el('button', { type: 'button', onclick: () => $('pr-tarea').click() }, 'Agregar una tarea')))]));
   if (enfocada) lista.querySelector(`button[data-id="${enfocada}"]`)?.focus({ preventScroll: true });
 }
 
 function filaPrograma(g, t, i, k) {
   const x = t || g;
   const cada = t ? cadaDe(g, t) : 0;
-  const b = el('button', { type: 'button', className: 'elegir-fila', onclick: () => elegir(x.id, true) },
+  const b = el('button', { type: 'button', className: 'elegir-fila', onclick: () => elegir(x.id) },
     el('span', { className: 'numero' }, t ? `${i + 1}.${k + 1}` : String(i + 1)),
     el('span', { className: `nombre${x.nombre.trim() ? '' : ' suave'}` }, x.nombre.trim() || (t ? 'Tarea sin nombre' : 'Grupo sin nombre')),
-    t ? el('span', { className: 'chapa cada' }, NOMBRE_CADA[cada]) : null,
-    t ? el('span', { className: 'suave n-fotos' }, contarFotos(t.fotosMin)) : null);
+    t && actual.esContrato ? el('span', { className: 'chapa cada' }, NOMBRE_CADA[cada]) : null,
+    t ? el('span', { className: 'suave n-fotos' }, [actual.esContrato ? '' : t.cantidad.trim(), contarFotos(t.fotosMin)].filter(Boolean).join(' · ')) : null);
   b.dataset.id = x.id;
   if (x.id === elegido) b.setAttribute('aria-current', 'true');
   const fila = el('div', { className: t ? 'fila-programa' : 'fila-programa de-grupo' },
     t ? el('span', { className: 'asa', ariaHidden: 'true', title: 'Arrastra para ordenar' }, '⠿') : null, b,
-    t ? null : el('button', { type: 'button', className: 'enlace', aria: `Agregar una tarea a ${g.nombre || `grupo ${i + 1}`}`, onclick: () => agregarTarea(g) }, '+ Tarea'));
+    t || actual.avance.entrega ? null : el('button', { type: 'button', className: 'enlace', aria: `Agregar una tarea a ${g.nombre || `grupo ${i + 1}`}`, onclick: () => agregarTarea(g) }, '+ Tarea'));
   if (t) {
-    fila.draggable = true;
+    fila.draggable = !actual.avance.entrega;
     fila.addEventListener('dragstart', (e) => { arrastrada = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.nombre); });
     fila.addEventListener('dragend', () => { arrastrada = null; marcarDestino(null); });
   }
@@ -852,8 +877,10 @@ function agregarTarea(g) {
   cambio();
   pintarEditor(t.id);
 }
+// Lo nuevo de un programa sigue su frecuencia; en los demás no hay.
+const traer = (nuevos) => (actual.esContrato ? heredarCada(actual.contenido.grupos, nuevos) : sinFrecuencia(nuevos));
 function agregarGrupo() {
-  const g = grupoNuevo();
+  const [g] = traer([grupoNuevo()]);
   actual.contenido.grupos.push(g);
   cambio();
   pintarEditor(g.id);
@@ -907,25 +934,30 @@ function pintarFichaPrograma() {
   const flecha = (d, signo, nombre, disabled) => { const b = el('button', { type: 'button', aria: nombre, title: nombre, disabled, onclick: () => correr(d) }, signo); b.dataset.correr = d; return b; };
   const nombre = campoFicha(t || g, 'nombre', t ? { id: 'pr-nombre', maxLength: 300 } : { id: 'pr-nombre', maxLength: 200, placeholder: 'Servicio, equipo o recinto' });
   // Enter agrega la siguiente: para escribir una lista de corrido
-  nombre.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.isComposing || !nombre.value.trim()) return;
-    e.preventDefault();
+  const siguiente = () => {
+    if (t && !t.nombre.trim()) { nombre.focus(); return; } // la que está abierta sigue en blanco
     const nueva = tareaNueva();
     g.tareas.splice(t ? k + 1 : 0, 0, nueva);
     cambio();
     pintarEditor(nueva.id);
+  };
+  nombre.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || !nombre.value.trim()) return;
+    e.preventDefault();
+    siguiente();
   });
   $('pr-ficha').replaceChildren(
+    el('button', { type: 'button', className: 'enlace a-la-lista', onclick: volverALista }, '← Todas las tareas'),
     el('div', { className: 'cabeza-ficha' }, el('h2', {}, t ? `Tarea ${i + 1}.${k + 1}` : `Grupo ${i + 1}`),
       el('div', { className: 'mover' }, flecha(-1, '↑', 'Subir', i === 0 && !k), flecha(1, '↓', 'Bajar', ultimo))),
-    el('label', {}, t ? 'Qué hay que hacer' : 'Nombre del grupo', nombre),
+    el('label', {}, t ? 'Qué hay que hacer' : 'Nombre del grupo', nombre, el('small', { className: 'suave con-teclado' }, t ? 'Enter agrega la siguiente.' : 'Enter agrega una tarea.')),
     ...(t ? [el('label', {}, 'Indicaciones para el técnico', campoFicha(t, 'indicaciones', { filas: 3, placeholder: 'Opcional', maxLength: 2000 }))] : []),
-    elegirCada(g, t),
+    ...(actual.esContrato ? [elegirCada(g, t)] : []),
     ...(t ? [el('div', { className: 'dos' },
       el('label', {}, 'Cantidad', campoFicha(t, 'cantidad', { placeholder: 'Ej.: 2 un.', maxLength: 40 })),
       el('label', {}, 'Fotos mínimas', campoFicha(t, 'fotosMin', { type: 'number', min: 0, max: 20 })))]
       : [selectorEquipo(g)].filter(Boolean)),
-    el('button', { type: 'button', className: 'rechazar', onclick: () => {
+    el('div', { className: 'pie-ficha' }, el('button', { type: 'button', onclick: siguiente }, t ? 'Agregar otra tarea' : 'Agregar una tarea'), el('button', { type: 'button', className: 'rechazar', onclick: () => {
       if (t) {
         g.tareas.splice(k, 1);
         elegido = (g.tareas[k] || g.tareas[k - 1] || g).id;
@@ -935,8 +967,10 @@ function pintarFichaPrograma() {
         limpiarEquipos();
       }
       cambio();
+      verFicha(false);
       pintarEditor();
-    } }, t ? 'Quitar tarea' : 'Quitar grupo'));
+    } }, t ? 'Quitar tarea' : 'Quitar grupo')));
+  if (actual.avance.entrega) for (const x of $('pr-ficha').querySelectorAll('input, textarea, select, button:not(.a-la-lista)')) x.disabled = true;
 }
 
 // Los menús se abren bajo su botón, sin salirse de la ventana
@@ -951,12 +985,11 @@ for (const [boton, menu] of [['pr-agregar', 'menu-agregar'], ['p-mas', 'menu-pau
   addEventListener('scroll', () => { if ($(menu).matches(':popover-open')) $(menu).hidePopover(); }, true);
 }
 $('pr-tarea').addEventListener('click', () => {
-  if (!actual.contenido.grupos.length) actual.contenido.grupos.push(grupoNuevo('Tareas'));
+  if (!actual.contenido.grupos.length) actual.contenido.grupos.push(...traer([grupoNuevo('Tareas')]));
   const que = buscarElegido();
   agregarTarea(que ? que.g : actual.contenido.grupos.at(-1));
 });
 for (const id of ['pr-grupo', 'pr-grupo-pie']) $(id).addEventListener('click', agregarGrupo);
-for (const x of ['pegar', 'copiar', 'unidades']) $(`pr-${x}`).addEventListener('click', () => $(`p-${x}`).click());
 
 // ---------- Varias unidades de un mismo equipo ----------
 
@@ -1010,10 +1043,10 @@ function contarUnidades() {
   const marcados = gruposMarcados();
   const items = actual.contenido.grupos.filter((g) => marcados.has(g.id)).reduce((n, g) => n + g.tareas.length, 0);
   const n = Number($('u-cantidad').value);
-  $('u-cuenta').textContent = items && n >= 2 ? `${items} ${items === 1 ? 'ítem' : 'ítems'} en ${n} unidades: ${items * n} en total.` : '';
+  $('u-cuenta').textContent = items && n >= 2 ? `${items} ${items === 1 ? 'tarea' : 'tareas'} en ${n} unidades: ${items * n} en total.` : '';
 }
 $('u-cantidad').addEventListener('input', contarUnidades);
-$('p-unidades').addEventListener('click', () => abrirUnidades(null));
+$('pr-unidades').addEventListener('click', () => abrirUnidades(null));
 $('u-quitar').addEventListener('click', () => {
   for (const g of actual.contenido.grupos) if (g.equipo === equipoAbierto.id) delete g.equipo;
   limpiarEquipos(); cambio(); pintarEditor();
@@ -1036,16 +1069,14 @@ $('f-unidades').addEventListener('submit', (ev) => {
   $('d-unidades').close();
 });
 
-$('p-grupo').addEventListener('click', agregarGrupo);
-
-$('p-pegar').addEventListener('click', () => { $('f-pegar').reset(); $('g-cuenta').textContent = ''; $('d-pegar').showModal(); });
+$('pr-pegar').addEventListener('click', () => { $('f-pegar').reset(); $('g-cuenta').textContent = ''; $('d-pegar').showModal(); });
 $('g-texto').addEventListener('input', () => {
   const g = leerLista($('g-texto').value);
-  $('g-cuenta').textContent = g.length ? `Se agregarán ${g.length} ${g.length === 1 ? 'grupo' : 'grupos'} y ${g.reduce((n, x) => n + x.tareas.length, 0)} ítems.` : '';
+  $('g-cuenta').textContent = g.length ? `Se agregarán ${g.length} ${g.length === 1 ? 'grupo' : 'grupos'} y ${g.reduce((n, x) => n + x.tareas.length, 0)} tareas.` : '';
 });
 $('f-pegar').addEventListener('submit', (e) => { e.preventDefault(); agregarGrupos(leerLista($('g-texto').value)); $('d-pegar').close(); });
 
-$('p-copiar').addEventListener('click', async () => {
+$('pr-copiar').addEventListener('click', async () => {
   try { ({ pautas } = await pedir('GET', '/api/pautas')); } catch (x) { $('p-error').textContent = explicar(x); return; }
   const otras = pautas.filter((p) => p.clave !== actual.clave && p.contenido.grupos.length);
   $('k-origen').replaceChildren(
@@ -1063,7 +1094,7 @@ $('f-copiar').addEventListener('submit', (e) => {
 });
 function agregarGrupos(g) {
   if (!g.length) return;
-  actual.contenido.grupos.push(...g);
+  actual.contenido.grupos.push(...traer(g));
   cambio();
   pintarEditor();
 }
@@ -1073,7 +1104,7 @@ function primeroSinNombre() {
   for (const [i, g] of actual.contenido.grupos.entries()) {
     if (!g.nombre.trim()) return { id: g.id, que: `El grupo ${i + 1}` };
     const k = g.tareas.findIndex((t) => !t.nombre.trim());
-    if (k >= 0) return { id: g.tareas[k].id, que: `El ítem ${i + 1}.${k + 1}` };
+    if (k >= 0) return { id: g.tareas[k].id, que: `La tarea ${i + 1}.${k + 1}` };
   }
   return null;
 }
@@ -1099,7 +1130,8 @@ async function accion(hacer, listo) {
   }
   if (falta) {
     $('p-error').textContent = `${falta.que} no tiene nombre.`;
-    if (actual.esContrato) { pestana('pauta'); pintarEditor(falta.id); } else $(`x-${falta.id}`)?.focus();
+    pestana('pauta');
+    pintarEditor(falta.id);
   }
 }
 
@@ -1594,12 +1626,20 @@ async function bajarInforme(clave, boton, estado) {
 
 // ---------- Ciclos de un contrato ----------
 
+const mesActual = () => hoy().slice(0, 7);
+
 function pintarCiclos() {
   const ciclos = [...actual.ciclos].sort((a, b) => b.mes.localeCompare(a.mes) || b.creado.localeCompare(a.creado));
-  const nuevo = el('button', { type: 'button', className: 'principal', textContent: 'Nuevo ciclo', disabled: actual.estado === 'cerrada', onclick: abrirCicloNuevo });
+  const proximo = proximoCiclo(actual.contenido.grupos, actual.ciclos, mesActual());
+  const cerrado = actual.estado === 'cerrada';
+  const cuantas = proximo && `${proximo.tareas === 1 ? 'Toca 1 tarea' : `Tocan ${proximo.tareas} tareas`} del programa.`;
   const hayTareas = actual.contenido.grupos.some((g) => g.tareas.length);
   $('panel-ciclos').replaceChildren(
-    el('div', { className: 'herramientas' }, nuevo, el('span', { className: 'suave' }, 'Cada ciclo tiene su propia pauta, su informe y su factura.')),
+    cerrado ? '' : el('div', { className: 'proximo' },
+      el('div', {}, el('b', {}, proximo ? `${proximo.mes === mesActual() ? 'Toca este mes' : 'Próximo ciclo'}: ${nombreMes(proximo.mes)}` : 'Sin mantenciones por programar'),
+        el('small', {}, cuantas || 'Puedes crear una visita correctiva.')),
+      el('button', { type: 'button', onclick: () => abrirCicloNuevo(true) }, 'Visita correctiva'),
+      proximo ? el('button', { type: 'button', className: 'principal', onclick: () => abrirCicloNuevo() }, 'Crear ciclo') : ''),
     ciclos.length ? el('div', { className: 'tabla-caja' }, el('table', {},
       el('thead', {}, el('tr', {}, ...['Ciclo', 'Estado', 'Avance', 'N° Doc.', 'Factura', 'Último reporte'].map((t) => el('th', {}, t)))),
       el('tbody', {}, ...ciclos.map((c) => {
@@ -1610,65 +1650,98 @@ function pintarCiclos() {
           el('td', { className: 'num' }, r.total ? `${r.realizadas} de ${r.total} (${r.porcentaje} %)` : '—'),
           el('td', {}, c.informe.numero || '—'), el('td', {}, c.informe.factura || '—'),
           el('td', {}, c.avance.reporte ? `${fechaCorta(c.avance.reporte.visita)} · ${c.avance.reporte.por}` : '—'));
-      })))) : el('p', { className: 'vacio' }, hayTareas ? 'Todavía no hay ciclos. Crea el primero con «Nuevo ciclo».' : 'Primero arma el programa: qué se revisa en este contrato y cada cuánto. Después crea aquí cada ciclo.'));
+      })))) : el('p', { className: 'vacio' }, hayTareas ? 'Todavía no hay ciclos. Crea el primero con «Crear ciclo». Cada uno tiene su pauta, su informe y su factura.' : 'Primero arma el programa: qué se revisa en este contrato y cada cuánto. Después crea aquí cada ciclo.'));
 }
 
 let nombrePuesto = '';
-function abrirCicloNuevo() {
-  if (cambios) { pestana('pauta'); $('p-error').textContent = 'Guarda el programa antes de crear un ciclo.'; return; }
+function abrirCicloNuevo(correctiva = false) {
+  if (cambios) { pestana('pauta'); pintarBarra(); $('p-error').textContent = 'Guarda el programa antes de crear un ciclo.'; return; }
   $('m-ciclo').textContent = '';
-  $('y-mes').value = hoy().slice(0, 7);
-  $('y-nombre').value = '';
+  $('f-ciclo').reset();
+  $(correctiva ? 'y-correctiva' : 'y-programada').checked = true;
+  // Una lista y no un campo de mes: Safari y Firefox lo muestran como texto, y había que escribir «2027-03»
+  const ahora = mesActual();
+  $('y-mes').replaceChildren(...Array.from({ length: 37 }, (_, i) => sumarMeses(ahora, i - 12)).map((m) => el('option', { value: m }, nombreMes(m))));
   nombrePuesto = '';
-  proponerCiclo();
+  mesDeLaVisita();
   $('d-ciclo').showModal();
+  if (correctiva) $('y-lista').focus();
 }
+// La mantención parte en el mes que toca; una correctiva es de ahora.
+function mesDeLaVisita() {
+  const proximo = $('y-correctiva').checked ? null : proximoCiclo(actual.contenido.grupos, actual.ciclos, mesActual());
+  $('y-mes').value = proximo ? proximo.mes : mesActual();
+  if (!$('y-mes').value) $('y-mes').value = mesActual(); // toca más allá de la lista
+  proponerCiclo();
+}
+for (const id of ['y-programada', 'y-correctiva']) $(id).addEventListener('change', mesDeLaVisita);
+$('y-lista').addEventListener('input', contarCiclo);
+
 function proponerCiclo() {
   const mes = $('y-mes').value;
-  if (!/^\d{4}-\d{2}$/.test(mes)) return;
-  if (!$('y-nombre').value || $('y-nombre').value === nombrePuesto) { nombrePuesto = nombreMes(mes); $('y-nombre').value = nombrePuesto; }
+  const correctiva = $('y-correctiva').checked;
+  if (!$('y-nombre').value || $('y-nombre').value === nombrePuesto) {
+    nombrePuesto = nombreLibre(correctiva ? `Visita correctiva, ${nombreMes(mes).toLowerCase()}` : nombreMes(mes), actual.ciclos);
+    $('y-nombre').value = nombrePuesto;
+  }
+  $('y-tareas').hidden = correctiva;
+  $('y-caja-lista').hidden = !correctiva;
   const toca = tareasQueTocan(actual.contenido.grupos, actual.ciclos, mes);
-  $('y-tareas').replaceChildren(...actual.contenido.grupos.filter((g) => g.tareas.length).map((g) => {
-    const casillas = g.tareas.map((t) => el('input', { type: 'checkbox', value: t.id, checked: toca.get(t.id).toca }));
-    const todas = el('input', { type: 'checkbox', className: 'del-grupo' });
-    const revisar = () => {
-      const n = casillas.filter((c) => c.checked).length;
+  const cuantas = (si) => [...toca.values()].filter((x) => x.toca === si).length;
+  const [si, no] = [cuantas(true), cuantas(false)];
+  $('y-tareas').replaceChildren(
+    ...(si ? [el('p', { className: 'rotulo' }, `${si === 1 ? 'Toca' : 'Tocan'} en ${nombreMes(mes).toLowerCase()} (${si})`), ...gruposCiclo(toca, true)] : [el('p', { className: 'nota' }, 'Ninguna tarea toca este mes según el programa.')]),
+    ...(no ? [el('details', { open: !si }, el('summary', {}, `Todavía no ${no === 1 ? 'toca' : 'tocan'} (${no}). Márcalas si quieres adelantarlas`), ...gruposCiclo(toca, false))] : []));
+  contarCiclo();
+}
+// Las tareas que tocan (o las que no), por grupo, con una casilla para el grupo entero.
+function gruposCiclo(toca, si) {
+  return actual.contenido.grupos.map((g) => [g, g.tareas.filter((t) => toca.get(t.id).toca === si)]).filter(([, tareas]) => tareas.length).map(([g, tareas]) => {
+    const casillas = tareas.map((t) => el('input', { type: 'checkbox', value: t.id, checked: si }));
+    const todas = el('input', { type: 'checkbox', className: 'del-grupo', checked: si });
+    todas.addEventListener('change', () => { for (const c of casillas) c.checked = todas.checked; contarCiclo(); });
+    for (const c of casillas) c.addEventListener('change', () => {
+      const n = casillas.filter((x) => x.checked).length;
       todas.checked = n === casillas.length;
       todas.indeterminate = n > 0 && n < casillas.length;
       contarCiclo();
-    };
-    todas.addEventListener('change', () => { for (const c of casillas) c.checked = todas.checked; contarCiclo(); });
-    for (const c of casillas) c.addEventListener('change', revisar);
-    const caja = el('fieldset', {}, el('label', { className: 'casilla' }, todas, el('b', {}, g.nombre)),
-      ...g.tareas.map((t, k) => {
-        const x = toca.get(t.id);
-        return el('label', { className: 'casilla' }, casillas[k], el('span', {}, t.nombre, el('small', { className: 'suave' }, ` ${NOMBRE_CADA[x.cada]}${x.ultimo ? ` · última vez: ${nombreMes(x.ultimo)}` : ''}`)));
+    });
+    return el('fieldset', {}, el('label', { className: 'casilla' }, todas, el('b', {}, g.nombre)),
+      ...tareas.map((t, k) => {
+        const { cada, ultimo } = toca.get(t.id);
+        const detalle = [NOMBRE_CADA[cada], ultimo ? `última vez: ${nombreMes(ultimo).toLowerCase()}` : 'primera vez', si ? '' : `toca en ${nombreMes(sumarMeses(ultimo, cada)).toLowerCase()}`];
+        return el('label', { className: 'casilla' }, casillas[k], el('span', {}, t.nombre, el('small', { className: 'suave' }, detalle.filter(Boolean).join(' · '))));
       }));
-    const n = casillas.filter((c) => c.checked).length;
-    todas.checked = n === casillas.length;
-    todas.indeterminate = n > 0 && n < casillas.length;
-    return caja;
-  }));
-  contarCiclo();
+  });
 }
+const tareasCorrectiva = () => leerLista($('y-lista').value);
 const elegidasCiclo = () => [...document.querySelectorAll('#y-tareas input:checked:not(.del-grupo)')].map((c) => c.value);
 function contarCiclo() {
-  const n = elegidasCiclo().length;
+  const correctiva = $('y-correctiva').checked;
+  const n = correctiva ? tareasCorrectiva().reduce((x, g) => x + g.tareas.length, 0) : elegidasCiclo().length;
   $('y-publicar').disabled = !n; // sin tareas no hay nada que mostrar en el celular
-  $('y-cuenta').textContent = n ? `${n} ${n === 1 ? 'tarea entra' : 'tareas entran'} en este ciclo.` : 'Sin tareas del programa: guárdalo como borrador y agrégalas en su pauta, por ejemplo para una visita correctiva.';
+  const despues = $('y-mes').value > mesActual() ? ' Si lo publicas ahora, los técnicos lo ven desde hoy: para prepararlo sin mostrarlo, guárdalo como borrador.' : '';
+  $('y-cuenta').textContent = n ? `${n} ${n === 1 ? 'tarea' : 'tareas'} en este ciclo.${despues}`
+    : correctiva ? 'Escribe al menos una tarea para publicarla, o guárdala como borrador.' : 'Marca al menos una tarea para publicarlo.';
 }
 $('y-mes').addEventListener('change', proponerCiclo);
 $('f-ciclo').addEventListener('submit', async (e) => {
   e.preventDefault();
   const boton = e.submitter;
-  boton.disabled = true;
+  const correctiva = $('y-correctiva').checked;
+  $('m-ciclo').textContent = '';
+  $('y-borrador').disabled = $('y-publicar').disabled = true;
   try {
-    const { pauta } = await pedir('POST', `/api/pautas/${encodeURIComponent(actual.clave)}/ciclos`, { nombre: $('y-nombre').value, mes: $('y-mes').value, tareas: elegidasCiclo() });
-    // Si no se pudo publicar, el ciclo ya existe: se abre en borrador y ahí se ve qué falta.
-    if (boton === $('y-publicar')) await pedir('POST', `/api/pautas/${encodeURIComponent(pauta.clave)}/publicar`, { version: pauta.version }).catch(() => {});
+    let { pauta } = await pedir('POST', rutaPauta(actual.clave, '/ciclos'), { nombre: $('y-nombre').value, mes: $('y-mes').value, tareas: correctiva ? [] : elegidasCiclo() });
+    // Desde aquí el ciclo ya existe: si algo falla se abre en borrador, y ahí se ve qué falta.
+    try {
+      const grupos = correctiva ? tareasCorrectiva() : [];
+      if (grupos.length) ({ pauta } = await pedir('PUT', rutaPauta(pauta.clave), { version: pauta.version, titulo: pauta.titulo, lugar: pauta.lugar, contenido: { grupos } }));
+      if (boton === $('y-publicar')) await publicarPauta(pauta);
+    } catch (x) { alert(`El ciclo se creó y quedó en borrador. ${explicar(x)}`); }
     $('d-ciclo').close();
     location.hash = `#/p/${encodeURIComponent(pauta.clave)}`;
-  } catch (x) { $('m-ciclo').textContent = explicar(x); } finally { boton.disabled = false; }
+  } catch (x) { $('m-ciclo').textContent = explicar(x); } finally { $('y-borrador').disabled = false; contarCiclo(); }
 });
 
 // Revisión (maqueta A, elegida por Cristóbal el 2026-12-30): las tareas a la izquierda, las fotos al centro y la decisión

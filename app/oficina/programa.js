@@ -1,6 +1,8 @@
 // Guardar el programa de un contrato lo lleva a los celulares (pedido de Cristóbal, 2026-12-30). Al celular
 // siguen yendo solo los ciclos: estas funciones dicen a cuál y con qué. Sin pantalla; pruebas en tests/programa.test.mjs.
 
+import { enMeses, tareasQueTocan } from '../pauta.js';
+
 const CAMPOS = ['nombre', 'cantidad', 'indicaciones', 'fotosMin'];
 const tareasDe = (contenido) => contenido.grupos.flatMap((g) => g.tareas);
 const sinCada = ({ cada, ...x }) => structuredClone(x); // la periodicidad es del programa, no del ciclo
@@ -103,4 +105,65 @@ export function correrGrupo(grupos, id, d) {
   if (i < 0 || !grupos[i + d]) return false;
   [grupos[i], grupos[i + d]] = [grupos[i + d], grupos[i]];
   return true;
+}
+
+// ---------- Cada cuánto, para todas a la vez (2026-12-31) ----------
+
+// La frecuencia que comparten todas las tareas, o null si varía. Sin tareas, la de los grupos.
+export function cadaComun(grupos) {
+  const todas = grupos.flatMap((g) => (g.tareas.length ? g.tareas.map((t) => cadaDe(g, t)) : [g.cada || 0]));
+  return todas.length && todas.every((c) => c === todas[0]) ? todas[0] : null;
+}
+
+// La misma para todas: queda en el grupo, y así una tarea nueva también la sigue.
+export function ponerCada(grupos, cada) {
+  for (const g of grupos) {
+    g.cada = cada;
+    for (const t of g.tareas) delete t.cada;
+  }
+  return grupos;
+}
+
+// Un trabajo único no se repite: lo que se copia de un contrato llega sin su frecuencia.
+export function sinFrecuencia(grupos) {
+  for (const x of grupos.flatMap((g) => [g, ...g.tareas])) delete x.cada;
+  return grupos;
+}
+
+// Los grupos que se agregan siguen la frecuencia del programa, si es una sola y no traen la suya.
+export function heredarCada(grupos, nuevos) {
+  const cada = cadaComun(grupos);
+  if (cada) for (const g of nuevos) if (g.cada === undefined && g.tareas.every((t) => t.cada === undefined)) g.cada = cada;
+  return nuevos;
+}
+
+// ---------- El próximo ciclo ----------
+
+export function sumarMeses(mes, n) {
+  const m = enMeses(mes) - 1 + n;
+  return `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`;
+}
+
+// El primer mes desde «desde» en que toca algo y que todavía no tiene su ciclo, o null. Lo que va «En todos los
+// ciclos» acompaña a los demás, no abre uno solo; si todo el programa es así, se propone un ciclo por mes.
+export function proximoCiclo(grupos, ciclos, desde) {
+  const ids = new Set(grupos.flatMap((g) => g.tareas).map((t) => t.id));
+  if (!ids.size) return null;
+  const ocupados = new Set(ciclos.filter((c) => tareasDe(c.contenido).some((t) => ids.has(t.id))).map((c) => c.mes));
+  for (let i = 0; i <= 48; i += 1) {
+    const mes = sumarMeses(desde, i);
+    if (ocupados.has(mes)) continue;
+    const todas = [...tareasQueTocan(grupos, ciclos, mes).values()];
+    const mandan = todas.some((x) => x.cada) ? todas.filter((x) => x.cada) : todas;
+    if (mandan.some((x) => x.toca)) return { mes, tareas: todas.filter((x) => x.toca).length };
+  }
+  return null;
+}
+
+// Dos ciclos de un contrato no pueden llamarse igual.
+export function nombreLibre(nombre, ciclos) {
+  const usados = new Set(ciclos.map((c) => c.titulo));
+  let libre = nombre;
+  for (let n = 2; usados.has(libre); n += 1) libre = `${nombre} (${n})`;
+  return libre;
 }

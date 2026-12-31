@@ -17,7 +17,11 @@ export function grupoNuevo(nombre = '', tareas = []) {
 
 // Copia de otra pauta o plantilla: ids nuevos, para que no comparta evidencia.
 export function copiarGrupos(grupos) {
-  return grupos.map((g) => grupoNuevo(g.nombre, g.tareas.map((t) => ({ ...tareaNueva(), ...t, id: nuevoIdTarea() }))));
+  // La periodicidad del grupo también se copia: sin ella, las tareas que la seguían quedaban «En todos los ciclos».
+  return grupos.map((g) => ({
+    ...grupoNuevo(g.nombre, g.tareas.map((t) => ({ ...tareaNueva(), ...t, id: nuevoIdTarea() }))),
+    ...(g.cada === undefined ? {} : { cada: g.cada }),
+  }));
 }
 
 // Lo mismo con sus equipos de varias unidades. Los identificadores de cada unidad no se copian: son del otro proyecto.
@@ -149,7 +153,7 @@ export function resumir(grupos, avanceDe) {
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 export const nombreMes = (mes) => `${MESES[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
-const enMeses = (mes) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7));
+export const enMeses = (mes) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7));
 
 // Qué tareas del programa corresponden a un ciclo de ese mes. Es una propuesta: la decide el ingeniero.
 // Una tarea que quedó sin hacer en un ciclo ya cerrado vuelve a tocar en el siguiente.

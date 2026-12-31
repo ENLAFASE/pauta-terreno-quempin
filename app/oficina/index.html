@@ -88,27 +88,25 @@
         <button id="t-avance" type="button" role="tab" aria-controls="panel-avance"></button>
         <button id="t-informe" type="button" role="tab" aria-controls="panel-informe"></button>
       </nav>
-      <div id="p-ficha" class="ficha">
-        <label class="ancha"><span id="p-nombre-titulo">Proyecto</span> <input id="p-titulo" maxlength="200"></label>
-        <label>Lugar <input id="p-lugar" maxlength="200"></label>
-        <label id="p-caja-req">N° de requerimiento <input id="p-req" maxlength="20" list="lista-req" placeholder="Si ya lo tiene"></label>
-      </div>
-      <div id="panel-pauta" role="tabpanel" aria-labelledby="t-pauta">
-        <div id="p-herramientas" class="herramientas">
-          <button id="p-grupo" type="button">Agregar grupo</button>
-          <button id="p-pegar" type="button">Pegar una lista</button>
-          <button id="p-unidades" type="button">Varias unidades iguales</button>
-          <button id="p-copiar" type="button">Usar plantilla o copiar otra pauta</button>
+      <details id="p-ficha">
+        <summary id="p-ficha-titulo"></summary>
+        <div class="ficha">
+          <label class="ancha"><span id="p-nombre-titulo">Proyecto</span> <input id="p-titulo" maxlength="200"></label>
+          <label>Lugar <input id="p-lugar" maxlength="200"></label>
+          <label id="p-caja-req">N° de requerimiento <input id="p-req" maxlength="20" list="lista-req" placeholder="Si ya lo tiene"></label>
         </div>
+      </details>
+      <div id="panel-pauta" role="tabpanel" aria-labelledby="t-pauta">
         <div id="equipos"></div>
-        <div id="programa" class="programa-dos" hidden>
+        <div id="programa" class="programa-dos">
           <section class="caja lista-programa" aria-labelledby="pr-titulo">
-            <div class="cabeza-programa"><h2 id="pr-titulo">Tareas del contrato</h2>
+            <div class="cabeza-programa"><h2 id="pr-titulo">Tareas</h2>
+              <label id="pr-caja-cada" class="cada-todas" hidden>Todas se hacen <select id="pr-cada"></select></label>
               <button id="pr-agregar" type="button" popovertarget="menu-agregar">Agregar tareas ▾</button>
               <div id="menu-agregar" class="menu" popover>
                 <button id="pr-tarea" type="button">Una tarea</button>
                 <button id="pr-grupo" type="button">Un grupo</button>
-                <button id="pr-pegar" type="button">Pegar una lista</button>
+                <button id="pr-pegar" type="button">Escribir o pegar una lista</button>
                 <button id="pr-copiar" type="button">Usar plantilla o copiar otra pauta</button>
                 <button id="pr-unidades" type="button">Varias unidades iguales</button>
               </div>
@@ -118,8 +116,6 @@
           </section>
           <section id="pr-ficha" class="caja ficha-programa" aria-live="off"></section>
         </div>
-        <div id="grupos"></div>
-        <p id="sin-grupos" class="vacio">Esta pauta está vacía. Pega la lista de partidas, usa una plantilla o agrega un grupo.</p>
       </div>
       <div id="panel-ciclos" role="tabpanel" aria-labelledby="t-ciclos" hidden></div>
       <div id="panel-terreno" role="tabpanel" aria-labelledby="t-terreno" hidden></div>
@@ -149,24 +145,32 @@
       <label id="n-caja-titulo">Nombre del proyecto <input id="n-titulo" maxlength="200" required></label>
       <label id="n-caja-lugar">Lugar <input id="n-lugar" maxlength="200"></label>
       <fieldset class="opciones-n">
-        <legend>¿Cómo se informa?</legend>
-        <label title="Aunque dure varios días o participen varios técnicos"><input type="radio" name="modalidad" checked> <span><b>Trabajo único</b><small>Un solo informe al final</small></span></label>
-        <label title="Mensual, trimestral, anual u otro. Los técnicos ven cada ciclo, no el contrato"><input id="n-contrato" type="radio" name="modalidad"> <span><b>Contrato por ciclos</b><small>Un informe y una factura por ciclo</small></span></label>
+        <legend>¿Qué tipo de trabajo es?</legend>
+        <label><input type="radio" name="modalidad" checked> <span><b>Trabajo único</b><small>Se hace una vez, aunque dure varios días. Un informe al final</small></span></label>
+        <label><input id="n-contrato" type="radio" name="modalidad"> <span><b>Mantención programada</b><small>Se repite cada cierto tiempo. Un informe y una factura por ciclo</small></span></label>
       </fieldset>
-      <fieldset class="opciones-n cuatro">
-        <legend>¿Desde dónde partes?</legend>
-        <label><input type="radio" name="inicio" value="blanco" checked> <span><b>En blanco</b></span></label>
-        <label><input type="radio" name="inicio" value="plantilla"> <span><b>Plantilla</b></span></label>
-        <label><input type="radio" name="inicio" value="pegar"> <span><b>Pegar lista</b></span></label>
-        <label id="n-caja-copiar"><input type="radio" name="inicio" value="copiar"> <span><b>Copiar otra</b></span></label>
+      <fieldset id="n-caja-cada" class="opciones-n cinco" hidden disabled>
+        <legend>¿Cada cuánto se hace?</legend>
+        <label><input type="radio" name="n-cada" value="1" required> <b>Mensual</b></label>
+        <label><input type="radio" name="n-cada" value="3"> <b>Trimestral</b></label>
+        <label><input type="radio" name="n-cada" value="6"> <b>Semestral</b></label>
+        <label><input type="radio" name="n-cada" value="12"> <b>Anual</b></label>
+        <label><input type="radio" name="n-cada" value="varia"> <b>Otra o varias</b></label>
+        <small id="n-cada-nota" class="suave"></small>
+      </fieldset>
+      <fieldset class="opciones-n tres">
+        <legend>Tareas</legend>
+        <label><input type="radio" name="inicio" value="pegar" checked> <span><b>Escribir o pegar</b></span></label>
+        <label><input type="radio" name="inicio" value="plantilla"> <span><b>Usar plantilla</b></span></label>
+        <label id="n-caja-copiar"><input type="radio" name="inicio" value="copiar"> <span><b>Copiar otra pauta</b></span></label>
       </fieldset>
       <select id="n-plantilla" aria-label="Plantilla" hidden></select>
       <select id="n-copiar" aria-label="Pauta que se copia" hidden></select>
-      <textarea id="n-pegar" rows="6" aria-label="Lista de tareas" placeholder="1 Sala de calderas&#10;1.1 Limpiar el quemador&#10;1.2 Cambiar electrodos" hidden></textarea>
+      <textarea id="n-pegar" rows="5" aria-label="Lista de tareas" placeholder="Una tarea por línea. Puedes agregarlas después.&#10;Limpiar el quemador&#10;Cambiar electrodos"></textarea>
       <p id="n-cuenta" class="suave" role="status"></p>
       </div>
       <p id="m-nuevo" class="error" role="alert"></p>
-      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="n-crear" class="principal">Crear y revisar la pauta</button></div>
+      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="n-crear" class="principal">Crear y revisar</button></div>
     </form>
   </dialog>
 
@@ -197,15 +201,20 @@
     <div class="acciones"><button type="button" data-cerrar>Cerrar</button></div>
   </dialog>
 
-  <dialog id="d-ciclo">
+  <dialog id="d-ciclo" aria-labelledby="y-titulo">
     <form id="f-ciclo">
-      <h2>Nuevo ciclo</h2>
+      <h2 id="y-titulo">Crear ciclo</h2>
+      <fieldset class="opciones-n">
+        <legend>¿Qué visita es?</legend>
+        <label><input id="y-programada" type="radio" name="visita" checked> <span><b>Mantención programada</b><small>Las tareas que tocan ese mes</small></span></label>
+        <label><input id="y-correctiva" type="radio" name="visita"> <span><b>Visita correctiva</b><small>Una falla o algo fuera del programa</small></span></label>
+      </fieldset>
       <div class="dos">
-        <label>Mes del ciclo <input id="y-mes" type="month" required></label>
+        <label>Mes <select id="y-mes" required></select></label>
         <label>Nombre <input id="y-nombre" maxlength="200" required></label>
       </div>
-      <p class="suave">Vienen marcadas las tareas que tocan según el programa. Ajusta el alcance si hace falta.</p>
       <div id="y-tareas"></div>
+      <label id="y-caja-lista" hidden>¿Qué hay que hacer? <textarea id="y-lista" rows="5" placeholder="Una tarea por línea&#10;Revisar fuga en la bomba 2"></textarea></label>
       <p id="y-cuenta" class="suave" role="status"></p>
       <p id="m-ciclo" class="error" role="alert"></p>
       <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="y-borrador">Guardar como borrador</button><button id="y-publicar" class="principal">Crear y publicar</button></div>
@@ -229,8 +238,8 @@
 
   <dialog id="d-pegar">
     <form id="f-pegar">
-      <h2>Pegar una lista</h2>
-      <p class="suave">Las líneas «1 Sala de calderas» son grupos. Las líneas «1.1 Limpieza» o «- Limpieza» son ítems. Se agregan al final de la pauta.</p>
+      <h2>Escribir o pegar una lista</h2>
+      <p class="suave">Una tarea por línea. Para separar en grupos: «1 Sala de calderas» es un grupo y «1.1 Limpieza» o «- Limpieza», una tarea suya.</p>
       <textarea id="g-texto" rows="12" aria-label="Lista de partidas" required></textarea>
       <p id="g-cuenta" class="suave" role="status"></p>
       <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button class="principal">Agregar a la pauta</button></div>
@@ -241,7 +250,7 @@
     <form id="f-copiar">
       <h2>Usar plantilla o copiar otra pauta</h2>
       <label>Desde <select id="k-origen"></select></label>
-      <p class="suave">Se copian los grupos y los ítems al final de esta pauta, sin fotos ni avances.</p>
+      <p class="suave">Se copian los grupos y las tareas al final de esta pauta, sin fotos ni avances.</p>
       <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button class="principal">Copiar</button></div>
     </form>
   </dialog>

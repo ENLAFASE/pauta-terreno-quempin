@@ -39,12 +39,6 @@ td small { display: block; color: var(--suave); } td.num { font-variant-numeric:
 .pestanas button { border: 0; border-radius: 0; background: none; border-bottom: 3px solid transparent; }
 .pestanas button[aria-selected="true"] { border-color: var(--naranjo); }
 .herramientas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.grupo { border: 1px solid var(--borde); border-radius: 12px; margin-bottom: 16px; overflow: hidden; }
-.grupo-cabeza { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: center; padding: 10px 12px; background: var(--superficie); }
-.grupo-cabeza input { font-weight: 700; margin: 0; }
-.tarea { display: grid; grid-template-columns: 44px 1fr 90px 84px 122px; gap: 8px; align-items: start; padding: 10px 12px; border-top: 1px solid var(--borde); }
-.tarea.titulos { padding-block: 6px; color: var(--suave); font-size: .85rem; font-weight: 700; }
-.tarea input, .tarea textarea { margin: 0; } .tarea textarea { margin-top: 6px; resize: vertical; min-height: 38px; font-size: .92rem; }
 .numero { font-weight: 900; padding-top: 8px; font-variant-numeric: tabular-nums; }
 .mover { display: flex; gap: 4px; } .mover button { min-width: 38px; padding: 6px; }
 .unidades { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; padding: 10px 14px; border-left: 4px solid var(--naranjo); background: var(--superficie); }
@@ -52,7 +46,6 @@ td small { display: block; color: var(--suave); } td.num { font-variant-numeric:
 .repite { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 64px; background: var(--superficie); font-size: .92rem; } .repite select { margin: 0; width: auto; }
 .barra-revision > select { width: auto; max-width: 100%; margin: 0; } .barra-revision + .unidades { margin-top: 14px; }
 #u-grupos { max-height: 240px; overflow: auto; }
-.pie-grupo { padding: 10px 12px; border-top: 1px solid var(--borde); }
 .fila-avance { padding: 12px 0; border-bottom: 1px solid var(--borde); }
 .fila-avance > div:first-child { display: flex; gap: 12px; align-items: baseline; } .fila-avance .chapa { margin-left: auto; }
 .fotos { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -68,7 +61,7 @@ td small { display: block; color: var(--suave); } td.num { font-variant-numeric:
 dialog { border: 0; border-radius: 14px; padding: 24px; width: min(560px, calc(100vw - 32px)); background: var(--fondo); color: var(--texto); }
 dialog::backdrop { background: rgb(0 0 0 / .55); } #d-foto { width: min(1000px, calc(100vw - 32px)); } #foto-grande { width: 100%; max-height: 70vh; object-fit: contain; }
 .acciones { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
-@media (max-width: 760px) { main { padding: 16px; } .ficha { grid-template-columns: 1fr; gap: 0; } .titulo-fila input { width: 100%; } .tarea { grid-template-columns: 36px 1fr 1fr; } .tarea.titulos { display: none; } .tarea > .cuerpo { grid-column: 2 / -1; } .tarea > .mover { grid-column: 2 / -1; } .cabecera { flex-wrap: wrap; } }
+@media (max-width: 760px) { main { padding: 16px; } .ficha { grid-template-columns: 1fr; gap: 0; } .titulo-fila input { width: 100%; } .cabecera { flex-wrap: wrap; } }
 .par { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 8px; margin-top: 8px; } .par figure { margin: 0; } .par img { display: block; width: 100%; height: 140px; object-fit: cover; background: var(--superficie); border-radius: 8px; } .par figcaption { color: var(--suave); font-size: .85rem; }
 .chapa.terreno, .chapa.lista, .chapa.facturada { color: var(--ok); } .chapa.entregada { color: var(--espera); } .chapa.contrato, .chapa.contrato-cerrado { color: var(--suave); }
 .fila-ciclo td:nth-child(2) { padding-left: 36px; } .fila-contrato { background: var(--superficie); }
@@ -127,19 +120,19 @@ td.opciones { width: 54px; padding-inline: 4px; text-align: right; } td.opciones
 .decidir { display: flex; flex-direction: column; gap: 10px; } .decidir label { margin: 0; } .decidir textarea { resize: vertical; }
 #d-nuevo { width: min(640px, calc(100vw - 24px)); }
 .elegido { display: flex; align-items: center; gap: 12px; margin: 6px 0 16px; padding: 12px 14px; border-radius: 10px; background: var(--plano); } .elegido .crece { flex: 1; min-width: 0; overflow-wrap: anywhere; } .elegido small { display: block; color: var(--suave); }
-.opciones-n { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0; border: 0; margin: 0 0 14px; } .opciones-n legend { padding: 0; margin-bottom: 6px; } .opciones-n.cuatro { grid-template-columns: repeat(4, 1fr); margin-bottom: 0; }
+.opciones-n { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0; border: 0; margin: 0 0 14px; } .opciones-n legend { padding: 0; margin-bottom: 6px; }
 .opciones-n label { position: relative; margin: 0; padding: 10px 13px; border: 1px solid var(--borde); border-radius: 10px; font-weight: 400; cursor: pointer; } .opciones-n small { display: block; color: var(--suave); }
 .opciones-n input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .opciones-n label:has(:checked) { border-color: var(--naranjo); box-shadow: inset 0 0 0 1px var(--naranjo); background: var(--tinte); color: var(--tinte-texto); } .opciones-n label:has(:checked) small { color: inherit; } .opciones-n label:has(:focus-visible) { outline: 3px solid var(--naranjo); outline-offset: 1px; }
 #d-nuevo select, #n-pegar { margin-top: 10px; } #n-cuenta { margin: 6px 0 0; min-height: 1.45em; }
 #pie-lista { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 12px; } #pie-lista #ver-eliminados { margin: 0; }
 @media (max-width: 1100px) { .revisar { grid-template-columns: 220px minmax(0, 1fr); } .decision { grid-column: 1 / -1; position: static; max-height: none; } }
-@media (max-width: 760px) { .pestanas { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } .revisar { grid-template-columns: minmax(0, 1fr); } .lista-tareas { order: 3; position: static; max-height: none; } .grandes { grid-template-columns: 1fr; } .opciones-n.cuatro { grid-template-columns: 1fr 1fr; } input, textarea, select { font-size: 16px; } }
+@media (max-width: 760px) { .pestanas { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } .revisar { grid-template-columns: minmax(0, 1fr); } .lista-tareas { order: 3; position: static; max-height: none; } .grandes { grid-template-columns: 1fr; } input, textarea, select { font-size: 16px; } }
 /* Dentro del Portal: sin cabecera propia, con sus colores (portal.css) y su tema, que llegan por mensaje */
 .integrada { --fondo: #ffffff; --superficie: #f4f2ee; --plano: #f4f2ee; --pagina: #f4f2ee; --texto: #171513; --suave: #5f5e5a; --borde: #d5d3ca; --naranjo-texto: #b23a00; --ok: #0d652d; --espera: #8a5300; --error: #b3261e; --tinte: #fff2eb; --tinte-borde: #f3c2a8; --tinte-texto: #7a2800; color-scheme: light; }
 .integrada[data-tema="dark"] { --fondo: #221f1c; --superficie: #0d0d0d; --plano: #0d0d0d; --pagina: #0d0d0d; --texto: #ffffff; --suave: #b4b2ab; --borde: #383835; --naranjo-texto: #ff8a4d; --ok: #5bd17f; --espera: #f2b84b; --error: #ff6b5e; --tinte: #3a2417; --tinte-borde: #6b3a1f; --tinte-texto: #ffc6a6; color-scheme: dark; }
 .integrada body { background: var(--pagina); } .integrada .cabecera { display: none; } .integrada main { max-width: none; padding: 2px 2px 24px; }
 .integrada .tabla-caja { border: 1px solid var(--borde); border-radius: 10px; background: var(--fondo); } .integrada tbody tr:last-child td { border-bottom: 0; } .integrada .fila-contrato { background: none; }
-.integrada .grupo, .integrada #panel-informe, .integrada #panel-terreno { background: var(--fondo); } .integrada #panel-informe, .integrada #panel-terreno { border: 1px solid var(--borde); border-radius: 10px; padding: 16px 18px; }
+.integrada #panel-informe, .integrada #panel-terreno { background: var(--fondo); } .integrada #panel-informe, .integrada #panel-terreno { border: 1px solid var(--borde); border-radius: 10px; padding: 16px 18px; }
 .integrada .vacio { background: var(--fondo); } .integrada dialog::backdrop { background: rgb(0 0 0 / .5); }
 .integrada #respaldo { min-height: 0; padding: 6px 0; border: 0; background: none; color: var(--naranjo-texto); }
 #v-pauta > .titulo-fila .suave { flex: 0 1 auto; min-width: 0; } #v-pauta #p-cabeza { flex: 0 1 auto; max-width: 48%; }
@@ -163,3 +156,16 @@ td.opciones { width: 54px; padding-inline: 4px; text-align: right; } td.opciones
 @media (max-width: 1100px) { .programa-dos { grid-template-columns: minmax(0, 1fr) 320px; } .elegir-fila { grid-template-columns: 38px minmax(0, 1fr) auto; } .elegir-fila .n-fotos { display: none; } }
 @media (max-width: 900px) { .programa-dos { grid-template-columns: minmax(0, 1fr); } .ficha-programa { position: static; max-height: none; } }
 @media (max-width: 760px) { .asa { display: none; } .elegir-fila, .fila-programa.de-grupo .elegir-fila { padding-left: 14px; } .elegir-fila, .de-grupo .elegir-fila { grid-template-columns: 34px minmax(0, 1fr); } .elegir-fila .chapa { grid-column: 2; } #pr-grupo-pie { padding-left: 56px; } .ficha-programa .dos { grid-template-columns: 1fr 1fr; } }
+/* Ingreso más simple (2026-12-31): un solo editor, la frecuencia al crear y el ciclo que toca */
+#p-ficha { margin-bottom: 14px; } #p-ficha > summary, #y-tareas summary { cursor: pointer; padding: 6px 0; font-weight: 700; color: var(--naranjo-texto); } #p-ficha > .ficha { margin-top: 8px; }
+.opciones-n.tres { grid-template-columns: repeat(3, 1fr); margin-bottom: 0; } .opciones-n.cinco { grid-template-columns: repeat(5, 1fr); } .cinco label { padding: 10px 6px; text-align: center; } .cinco > small { grid-column: 1 / -1; }
+.cada-todas { display: flex; align-items: center; gap: 8px; margin: 0 0 0 auto; font-weight: 400; color: var(--suave); white-space: nowrap; } .cada-todas select { width: auto; margin: 0; color: var(--texto); }
+.sin-cada .elegir-fila { grid-template-columns: 38px minmax(0, 1fr) auto; } .sin-cada .de-grupo .elegir-fila { grid-template-columns: 38px minmax(0, 1fr); }
+.solo-lectura :is(.asa, .con-teclado, .pie-ficha, .cabeza-ficha .mover) { visibility: hidden; }
+.empezar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.a-la-lista { display: none; align-self: flex-start; } .pie-ficha { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; } .con-teclado { display: block; margin-top: 4px; font-weight: 400; }
+.proximo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--tinte-borde); border-radius: 10px; background: var(--tinte); color: var(--tinte-texto); } .proximo > div { flex: 1 1 220px; } .proximo small { display: block; } .proximo button:not(.principal) { color: var(--texto); }
+#d-ciclo { width: min(640px, calc(100vw - 24px)); } #y-tareas > .rotulo { margin-bottom: 8px; } #y-tareas .casilla small { display: block; } #y-tareas > .nota { margin: 0 0 8px; } #y-lista { resize: vertical; }
+@media (hover: none) { .con-teclado { display: none; } }
+@media (max-width: 900px) { .programa-dos:not(.con-ficha) .ficha-programa, .programa-dos.con-ficha .lista-programa { display: none; } .a-la-lista { display: block; } }
+@media (max-width: 760px) { .opciones-n.cinco { grid-template-columns: 1fr 1fr; } .opciones-n.tres { grid-template-columns: 1fr; } .cabeza-programa { flex-wrap: wrap; } .cada-todas { order: 3; margin: 0; width: 100%; } .cada-todas select { flex: 1; } .sin-cada .elegir-fila { grid-template-columns: 34px minmax(0, 1fr); } #d-ciclo .acciones, #d-nuevo .acciones { flex-wrap: wrap; } dialog { padding: 18px; } }

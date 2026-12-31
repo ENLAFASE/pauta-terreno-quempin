@@ -1,6 +1,6 @@
 # Trabajos únicos y contratos por ciclos
 
-(2026-12-28, definición de Enzo) **Una pauta = un informe.** El informe lleva su propio N° Doc. y se vincula con una factura. Hay dos modalidades, que se eligen al crear el proyecto:
+(2026-12-28, definición de Enzo) **Una pauta = un informe.** El informe lleva su propio N° Doc. y se vincula con una factura. Hay dos modalidades, que se eligen al crear el proyecto. En pantalla el contrato se llama «Mantención programada» (Cristóbal, 2026-12-31):
 
 | | Trabajo único | Contrato por ciclos |
 |---|---|---|
@@ -19,8 +19,10 @@
 ## Contratos
 
 - **Programa:** grupos (equipos o recintos) y tareas, cada uno con su periodicidad. Una tarea puede tener una distinta a la de su grupo. No se publica a los celulares: ahí llegan los ciclos publicados. La oficina lo dice bajo el título.
-- **La pantalla del programa** (2026-12-31): la lista de tareas a la izquierda y, a la derecha, la ficha de la elegida. Enter en el nombre agrega la siguiente. Se ordena arrastrando o con ↑ y ↓, también de un grupo a otro. Una tarea que se mueve conserva su periodicidad (`moverTarea()` en `app/oficina/programa.js`). El nombre, el lugar y el N° del contrato están en «Datos del contrato».
-- **Nuevo ciclo:** se elige el mes y vienen marcadas las tareas que tocan, según el último ciclo en que se hicieron. El ingeniero ajusta el alcance y elige «Crear y publicar» o «Guardar como borrador». Una visita correctiva es un ciclo sin tareas del programa; se le agregan en su pauta.
+- **La pantalla de tareas** (2026-12-31) es la misma para un trabajo único, un ciclo y el programa de un contrato: la lista a la izquierda y, a la derecha, la ficha de la elegida. En una pantalla angosta se ve una o la otra. Enter en el nombre agrega la siguiente. Se ordena arrastrando o con ↑ y ↓, también de un grupo a otro. Una tarea que se mueve conserva su periodicidad (`moverTarea()` en `app/oficina/programa.js`). El nombre, el lugar y el N° del contrato están en «Datos del contrato». Entregado el informe, las tareas se leen pero no se editan.
+- **La frecuencia se pide al crear** y vale para todas las tareas (`ponerCada()`). Después se cambia para todas en «Todas se hacen», o tarea por tarea. Los grupos que se agregan la heredan.
+- **El próximo ciclo** lo calcula `proximoCiclo()`: el primer mes, desde el actual, en que toca algo y que no tiene ciclo. Lo que va «En todos los ciclos» acompaña a los demás y no abre uno solo. Se ve en la lista de proyectos y en «Ciclos e informes».
+- **Crear ciclo:** viene con ese mes y las tareas que tocan marcadas; las que no tocan van aparte, con el mes en que toca cada una. El ingeniero ajusta el alcance y elige «Crear y publicar» o «Guardar como borrador». Una **visita correctiva** es un ciclo sin tareas del programa: se escriben ahí mismo, una por línea, y no ocupa el mes de la mantención.
 - Lo que quedó sin hacer en un ciclo ya cerrado vuelve a tocar en el siguiente.
 - **«Guardar y publicar» en el programa** (Cristóbal, 2026-12-30), o «Publicar» en la lista: sin ciclos, crea y publica el del mes, con todas las tareas. Con un ciclo en curso (el más reciente que ven los técnicos, sin entregar), le lleva lo que cambió y lo publica. Si todos están entregados o cerrados, solo guarda: el próximo se crea con «Crear ciclo».
 - Lo ajustado a mano en un ciclo se respeta, y una tarea con fotos o avances no se quita de él. Los demás ciclos no cambian (`app/oficina/programa.js`).
