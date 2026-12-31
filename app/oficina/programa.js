@@ -65,3 +65,42 @@ export function llevarAlCiclo(antes, despues, ciclo) {
   if (enUso.length) contenido.equipos = enUso; else delete contenido.equipos;
   return { contenido, cambio: JSON.stringify(contenido) !== JSON.stringify(ciclo.contenido) };
 }
+
+// ---------- Ordenar el programa ----------
+
+// La periodicidad que vale: la propia o, si no tiene, la de su grupo.
+export const cadaDe = (grupo, tarea) => (tarea.cada === undefined ? grupo.cada : tarea.cada) || 0;
+
+// Deja la tarea en el lugar «k» de otro grupo (o del mismo). Si seguía la periodicidad de su grupo y la del nuevo
+// es otra, se lleva la que tenía: ordenar la lista no puede cambiar cada cuánto se hace algo.
+export function moverTarea(grupos, id, grupoId, k) {
+  const de = grupos.find((g) => g.tareas.some((t) => t.id === id));
+  const a = grupos.find((g) => g.id === grupoId);
+  if (!de || !a) return false;
+  const i = de.tareas.findIndex((t) => t.id === id);
+  const lugar = Math.max(0, Math.min(de === a && k > i ? k - 1 : k, a.tareas.length));
+  if (de === a && lugar === i) return false;
+  const cada = cadaDe(de, de.tareas[i]);
+  const [t] = de.tareas.splice(i, 1);
+  if (cadaDe(a, t) !== cada) t.cada = cada;
+  a.tareas.splice(lugar, 0, t);
+  return true;
+}
+
+// Un lugar hacia arriba (-1) o abajo (1). En el borde pasa al grupo vecino.
+export function correrTarea(grupos, id, d) {
+  const g = grupos.findIndex((x) => x.tareas.some((t) => t.id === id));
+  if (g < 0) return false;
+  const i = grupos[g].tareas.findIndex((t) => t.id === id);
+  const otro = i + d;
+  if (otro >= 0 && otro < grupos[g].tareas.length) return moverTarea(grupos, id, grupos[g].id, d > 0 ? i + 2 : i - 1);
+  const vecino = grupos[g + d];
+  return vecino ? moverTarea(grupos, id, vecino.id, d > 0 ? 0 : vecino.tareas.length) : false;
+}
+
+export function correrGrupo(grupos, id, d) {
+  const i = grupos.findIndex((g) => g.id === id);
+  if (i < 0 || !grupos[i + d]) return false;
+  [grupos[i], grupos[i + d]] = [grupos[i + d], grupos[i]];
+  return true;
+}
