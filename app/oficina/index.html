@@ -70,9 +70,12 @@
         <span id="p-estado" class="chapa"></span>
         <span id="p-guardado" class="suave" role="status"></span>
         <div class="acciones-p">
-        <button id="p-modalidad" type="button" hidden></button>
-        <button id="p-cerrar" type="button"></button>
         <button id="p-ciclo" type="button" hidden>Crear ciclo</button>
+        <button id="p-mas" type="button" aria-label="Más opciones" title="Más opciones" popovertarget="menu-pauta">⋯</button>
+        <div id="menu-pauta" class="menu" popover>
+          <button id="p-modalidad" type="button" hidden></button>
+          <button id="p-cerrar" type="button"></button>
+        </div>
         <button id="p-guardar" class="principal" type="button">Guardar y publicar</button>
         </div>
       </div>
@@ -91,13 +94,30 @@
         <label id="p-caja-req">N° de requerimiento <input id="p-req" maxlength="20" list="lista-req" placeholder="Si ya lo tiene"></label>
       </div>
       <div id="panel-pauta" role="tabpanel" aria-labelledby="t-pauta">
-        <div class="herramientas">
+        <div id="p-herramientas" class="herramientas">
           <button id="p-grupo" type="button">Agregar grupo</button>
           <button id="p-pegar" type="button">Pegar una lista</button>
           <button id="p-unidades" type="button">Varias unidades iguales</button>
           <button id="p-copiar" type="button">Usar plantilla o copiar otra pauta</button>
         </div>
         <div id="equipos"></div>
+        <div id="programa" class="programa-dos" hidden>
+          <section class="caja lista-programa" aria-labelledby="pr-titulo">
+            <div class="cabeza-programa"><h2 id="pr-titulo">Tareas del contrato</h2>
+              <button id="pr-agregar" type="button" popovertarget="menu-agregar">Agregar tareas ▾</button>
+              <div id="menu-agregar" class="menu" popover>
+                <button id="pr-tarea" type="button">Una tarea</button>
+                <button id="pr-grupo" type="button">Un grupo</button>
+                <button id="pr-pegar" type="button">Pegar una lista</button>
+                <button id="pr-copiar" type="button">Usar plantilla o copiar otra pauta</button>
+                <button id="pr-unidades" type="button">Varias unidades iguales</button>
+              </div>
+            </div>
+            <div id="pr-lista"></div>
+            <button id="pr-grupo-pie" class="enlace" type="button">+ Agregar grupo</button>
+          </section>
+          <section id="pr-ficha" class="caja ficha-programa" aria-live="off"></section>
+        </div>
         <div id="grupos"></div>
         <p id="sin-grupos" class="vacio">Esta pauta está vacía. Pega la lista de partidas, usa una plantilla o agrega un grupo.</p>
       </div>

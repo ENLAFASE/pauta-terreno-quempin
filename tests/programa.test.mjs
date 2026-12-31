@@ -1,7 +1,7 @@
 // Guardar el programa de un contrato: qué le llega al ciclo en curso.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cicloEnCurso, llevarAlCiclo } from '../app/oficina/programa.js';
+import { cadaDe, cicloEnCurso, correrGrupo, correrTarea, llevarAlCiclo, moverTarea } from '../app/oficina/programa.js';
 
 const t = (id, nombre = id, mas = {}) => ({ id, nombre, cantidad: '', indicaciones: '', fotosMin: 1, ...mas });
 const g = (id, tareas, mas = {}) => ({ id, nombre: id, ...mas, tareas });
@@ -57,4 +57,44 @@ test('lleva las unidades de un equipo', () => {
   assert.deepEqual(r.contenido, con(4));
   assert.deepEqual(llevarAlCiclo(con(4), con(6), { ...ciclo([]), contenido: r.contenido }).contenido, con(6));
   assert.deepEqual(llevarAlCiclo(con(4), antes, { ...ciclo([]), contenido: r.contenido }).contenido, antes);
+});
+
+test('mover una tarea conserva cada cuánto se hace', () => {
+  const p = [g('g1', [t('a'), t('b', 'b', { cada: 12 })], { cada: 3 }), g('g2', [t('c')], { cada: 1 })];
+  assert.equal(moverTarea(p, 'a', 'g2', 1), true);
+  assert.deepEqual(ids(p), [['g1', ['b']], ['g2', ['c', 'a']]]);
+  assert.equal(cadaDe(p[1], p[1].tareas[1]), 3); // seguía al grupo trimestral
+  moverTarea(p, 'b', 'g2', 0);
+  assert.equal(p[1].tareas[0].cada, 12);
+  const igual = [g('g1', [t('a')], { cada: 1 }), g('g2', [], { cada: 1 })];
+  moverTarea(igual, 'a', 'g2', 0);
+  assert.equal(igual[1].tareas[0].cada, undefined); // la misma periodicidad: sigue al grupo nuevo
+});
+
+test('subir y bajar pasa de un grupo al vecino y se detiene en los bordes', () => {
+  const p = [g('g1', [t('a'), t('b')]), g('g2', [t('c')])];
+  assert.equal(correrTarea(p, 'a', -1), false);
+  correrTarea(p, 'a', 1);
+  assert.deepEqual(ids(p), [['g1', ['b', 'a']], ['g2', ['c']]]);
+  correrTarea(p, 'a', 1);
+  assert.deepEqual(ids(p), [['g1', ['b']], ['g2', ['a', 'c']]]);
+  correrTarea(p, 'a', -1);
+  correrTarea(p, 'a', -1);
+  assert.deepEqual(ids(p), [['g1', ['a', 'b']], ['g2', ['c']]]);
+  assert.equal(correrTarea(p, 'c', 1), false);
+});
+
+test('soltar una tarea donde ya estaba no cambia nada', () => {
+  const p = [g('g1', [t('a'), t('b'), t('c')])];
+  assert.equal(moverTarea(p, 'b', 'g1', 1), false);
+  assert.equal(moverTarea(p, 'b', 'g1', 2), false);
+  assert.equal(moverTarea(p, 'a', 'g1', 3), true);
+  assert.deepEqual(ids(p), [['g1', ['b', 'c', 'a']]]);
+});
+
+test('ordenar grupos', () => {
+  const p = [g('g1', []), g('g2', [])];
+  assert.equal(correrGrupo(p, 'g1', -1), false);
+  assert.equal(correrGrupo(p, 'g1', 1), true);
+  assert.deepEqual(ids(p), [['g2', []], ['g1', []]]);
 });

@@ -9,7 +9,7 @@ import {
   nombreMes, tareasQueTocan, etapaDe,
 } from '../pauta.js';
 import { PLANTILLAS } from './plantillas.js';
-import { cicloEnCurso, llevarAlCiclo } from './programa.js';
+import { cadaDe, cicloEnCurso, correrGrupo, correrTarea, llevarAlCiclo, moverTarea } from './programa.js';
 import { armarInforme, textoPartidas, crearDocx, datosDeFicha, CAMPOS_FICHA, CAMPOS_INFORME, TIPOS_INFORME, TIPOS_MANTENIMIENTO,
   ESTADOS_EQUIPO, leerEquipos, escribirEquipos, historialHasta, nombreArchivo } from './informe.js';
 
@@ -27,6 +27,7 @@ let actual = null; // la pauta abierta, con los cambios sin guardar
 let enviado = null; // de un contrato: el programa que ya se llevó a su ciclo
 let cambios = false;
 let ocupado = false;
+let elegido = null; // de un contrato: la tarea o el grupo abierto en la ficha
 
 function leerSesion() {
   try { return JSON.parse(localStorage.getItem('sesion-oficina')); } catch { return null; }
@@ -590,6 +591,7 @@ function abrirPauta(p) {
   actual = p;
   enviado = structuredClone(p.contenido);
   cambios = false;
+  elegido = null;
   $('p-titulo').value = p.titulo;
   $('p-lugar').value = p.lugar;
   $('p-req').value = p.req || '';
@@ -676,6 +678,7 @@ function pintarBarra(texto) {
   $('p-cerrar').disabled = ocupado;
   const que = actual.esContrato ? 'contrato' : actual.contrato ? 'ciclo' : 'proyecto';
   $('p-cerrar').textContent = `${actual.estado === 'cerrada' ? 'Reabrir' : 'Cerrar'} ${que}`;
+  $('p-mas').hidden = $('p-modalidad').hidden && $('p-cerrar').hidden;
 }
 
 // Un contrato no se publica: al celular van sus ciclos. Sin decirlo, parecía que el proyecto se perdía (Enzo, 2026-12-30).
@@ -708,16 +711,6 @@ function campo(objeto, nombre, props = {}) {
   return e;
 }
 
-// Cada cuánto toca: solo en el programa de un contrato. Una tarea sin periodicidad propia sigue a su grupo.
-function selectorCada(objeto, grupo) {
-  const s = el('select', { onchange: () => { if (s.value === '') delete objeto.cada; else objeto.cada = Number(s.value); cambio(); } },
-    ...(grupo ? [el('option', { value: '' }, 'Igual que el grupo')] : []),
-    ...Object.entries(NOMBRE_CADA).map(([v, t]) => el('option', { value: v }, t)));
-  s.setAttribute('aria-label', `Periodicidad de ${objeto.nombre || 'este elemento'}`);
-  s.value = objeto.cada === undefined ? (grupo ? '' : '0') : String(objeto.cada);
-  return s;
-}
-
 function botonesMover(lista, i, que, quitar) {
   const mover = (d) => { [lista[i], lista[i + d]] = [lista[i + d], lista[i]]; cambio(); pintarEditor(); };
   return el('div', { className: 'mover' },
@@ -728,28 +721,34 @@ function botonesMover(lista, i, que, quitar) {
 
 function pintarEditor(enfocar) {
   const grupos = actual.contenido.grupos;
-  const programa = actual.esContrato;
-  $('sin-grupos').hidden = grupos.length > 0;
-  $('sin-grupos').textContent = programa ? 'Este programa está vacío. Agrega un grupo por equipo o recinto, con sus tareas y cada cuánto se hacen.' : 'Esta pauta está vacía. Pega la lista de partidas, usa una plantilla o agrega un grupo.';
-  $('p-unidades').hidden = !grupos.length;
+  $('programa').hidden = !actual.esContrato;
+  $('p-herramientas').hidden = actual.esContrato;
+  $('p-unidades').hidden = $('pr-unidades').hidden = !grupos.length;
   pintarEquipos();
-  $('grupos').replaceChildren(...grupos.map((g, i) => el('section', { className: `grupo${programa ? ' programa' : ''}` },
+  if (actual.esContrato) {
+    $('grupos').replaceChildren();
+    $('sin-grupos').hidden = true;
+    if (enfocar) elegido = enfocar;
+    pintarPrograma();
+    if (enfocar) enfocarFicha();
+    return;
+  }
+  $('sin-grupos').hidden = grupos.length > 0;
+  $('grupos').replaceChildren(...grupos.map((g, i) => el('section', { className: 'grupo' },
     el('div', { className: 'grupo-cabeza' },
       el('span', { className: 'numero', textContent: String(i + 1) }),
       campo(g, 'nombre', { id: `x-${g.id}`, placeholder: 'Nombre del grupo: servicio, equipo o recinto', maxLength: 200, aria: `Nombre del grupo ${i + 1}` }),
-      ...(programa ? [selectorCada(g, false)] : []),
       botonesMover(grupos, i, 'grupo', () => {
         if (g.tareas.length && !confirm(`¿Quitar «${g.nombre || 'este grupo'}» con sus ${g.tareas.length} ítems?`)) return;
         grupos.splice(i, 1); limpiarEquipos(); cambio(); pintarEditor();
       })),
     selectorEquipo(g),
-    g.tareas.length ? el('div', { className: 'tarea titulos' }, el('span'), el('span', {}, 'Ítem e indicaciones'), ...(programa ? [el('span', {}, 'Cada cuánto')] : []), el('span', {}, 'Cantidad'), el('span', {}, 'Fotos mín.'), el('span')) : null,
+    g.tareas.length ? el('div', { className: 'tarea titulos' }, el('span'), el('span', {}, 'Ítem e indicaciones'), el('span', {}, 'Cantidad'), el('span', {}, 'Fotos mín.'), el('span')) : null,
     ...g.tareas.map((t, k) => el('div', { className: 'tarea' },
       el('span', { className: 'numero', textContent: `${i + 1}.${k + 1}` }),
       el('div', { className: 'cuerpo' },
         campo(t, 'nombre', { id: `x-${t.id}`, placeholder: 'Qué hay que hacer', maxLength: 300, aria: `Ítem ${i + 1}.${k + 1}` }),
         campo(t, 'indicaciones', { filas: 1, placeholder: 'Indicaciones para el técnico (opcional)', maxLength: 2000, aria: `Indicaciones del ítem ${i + 1}.${k + 1}` })),
-      ...(programa ? [selectorCada(t, true)] : []),
       campo(t, 'cantidad', { placeholder: '2 un.', maxLength: 40, aria: `Cantidad del ítem ${i + 1}.${k + 1}` }),
       campo(t, 'fotosMin', { type: 'number', min: 0, max: 20, aria: `Fotos mínimas del ítem ${i + 1}.${k + 1}` }),
       botonesMover(g.tareas, k, 'ítem', () => { g.tareas.splice(k, 1); cambio(); pintarEditor(); }))),
@@ -758,6 +757,201 @@ function pintarEditor(enfocar) {
     } })))));
   if (enfocar) $(`x-${enfocar}`).focus();
 }
+
+// ---------- Programa de un contrato: la lista y la ficha de lo elegido (maqueta A, 2026-12-31) ----------
+
+const CADA_COMUN = [1, 3, 6, 12];
+const contarFotos = (n) => (n ? `${n} ${n === 1 ? 'foto' : 'fotos'}` : 'sin fotos');
+
+function buscarElegido() {
+  for (const [i, g] of actual.contenido.grupos.entries()) {
+    if (g.id === elegido) return { g, i };
+    const k = g.tareas.findIndex((t) => t.id === elegido);
+    if (k >= 0) return { g, i, t: g.tareas[k], k };
+  }
+  return null;
+}
+
+function pintarPrograma() {
+  if (!buscarElegido()) { // al abrir, o si se quitó: la primera tarea
+    const g = actual.contenido.grupos.find((x) => x.tareas.length) || actual.contenido.grupos[0];
+    elegido = g ? (g.tareas[0] || g).id : null;
+  }
+  pintarListaPrograma();
+  pintarFichaPrograma();
+}
+
+function elegir(id, llevar) {
+  elegido = id;
+  pintarPrograma();
+  // En una pantalla angosta la ficha queda debajo de la lista
+  if (llevar && matchMedia('(max-width: 900px)').matches) enfocarFicha();
+}
+function enfocarFicha() {
+  $('pr-ficha').scrollIntoView({ block: 'nearest' });
+  $('pr-nombre')?.focus();
+}
+
+let arrastrada = null; // id de la tarea que se arrastra
+function pintarListaPrograma() {
+  const { grupos } = actual.contenido;
+  const lista = $('pr-lista');
+  const enfocada = lista.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  const filas = grupos.flatMap((g, i) => [filaPrograma(g, null, i), ...g.tareas.map((t, k) => filaPrograma(g, t, i, k))]);
+  lista.replaceChildren(...(filas.length ? filas : [el('p', { className: 'vacio' }, 'Este programa está vacío. Agrega un grupo por equipo o recinto, con sus tareas y cada cuánto se hacen.')]));
+  if (enfocada) lista.querySelector(`button[data-id="${enfocada}"]`)?.focus({ preventScroll: true });
+}
+
+function filaPrograma(g, t, i, k) {
+  const x = t || g;
+  const cada = t ? cadaDe(g, t) : 0;
+  const b = el('button', { type: 'button', className: 'elegir-fila', onclick: () => elegir(x.id, true) },
+    el('span', { className: 'numero' }, t ? `${i + 1}.${k + 1}` : String(i + 1)),
+    el('span', { className: `nombre${x.nombre.trim() ? '' : ' suave'}` }, x.nombre.trim() || (t ? 'Tarea sin nombre' : 'Grupo sin nombre')),
+    t ? el('span', { className: 'chapa cada' }, NOMBRE_CADA[cada]) : null,
+    t ? el('span', { className: 'suave n-fotos' }, contarFotos(t.fotosMin)) : null);
+  b.dataset.id = x.id;
+  if (x.id === elegido) b.setAttribute('aria-current', 'true');
+  const fila = el('div', { className: t ? 'fila-programa' : 'fila-programa de-grupo' },
+    t ? el('span', { className: 'asa', ariaHidden: 'true', title: 'Arrastra para ordenar' }, '⠿') : null, b,
+    t ? null : el('button', { type: 'button', className: 'enlace', aria: `Agregar una tarea a ${g.nombre || `grupo ${i + 1}`}`, onclick: () => agregarTarea(g) }, '+ Tarea'));
+  if (t) {
+    fila.draggable = true;
+    fila.addEventListener('dragstart', (e) => { arrastrada = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.nombre); });
+    fila.addEventListener('dragend', () => { arrastrada = null; marcarDestino(null); });
+  }
+  // Sobre una tarea se deja antes o después, según la mitad; sobre un grupo, al comienzo de él
+  const despues = (e) => { const r = fila.getBoundingClientRect(); return !t || e.clientY > r.top + r.height / 2; };
+  fila.addEventListener('dragover', (e) => { if (!arrastrada) return; e.preventDefault(); marcarDestino(fila, despues(e)); });
+  fila.addEventListener('drop', (e) => {
+    if (!arrastrada) return;
+    e.preventDefault();
+    const id = arrastrada;
+    arrastrada = null;
+    marcarDestino(null);
+    if (!moverTarea(actual.contenido.grupos, id, g.id, t ? k + (despues(e) ? 1 : 0) : 0)) return;
+    elegido = id;
+    cambio();
+    pintarPrograma();
+  });
+  return fila;
+}
+function marcarDestino(fila, despues) {
+  for (const f of document.querySelectorAll('.fila-programa.antes, .fila-programa.despues')) f.classList.remove('antes', 'despues');
+  if (fila) fila.classList.add(despues ? 'despues' : 'antes');
+}
+
+function agregarTarea(g) {
+  const t = tareaNueva();
+  g.tareas.push(t);
+  cambio();
+  pintarEditor(t.id);
+}
+function agregarGrupo() {
+  const g = grupoNuevo();
+  actual.contenido.grupos.push(g);
+  cambio();
+  pintarEditor(g.id);
+}
+
+// Lo que se escribe en la ficha se ve al tiro en la lista, sin rehacer la ficha: se perdería el cursor.
+function campoFicha(objeto, nombre, props) {
+  const e = campo(objeto, nombre, props);
+  e.addEventListener('input', pintarListaPrograma);
+  return e;
+}
+
+// Las cuatro de siempre a la vista; el resto, en «Otra frecuencia». Una tarea sin la suya sigue a su grupo.
+function elegirCada(g, t) {
+  const x = t || g;
+  const vale = t ? cadaDe(g, t) : g.cada || 0;
+  const poner = (v) => {
+    if (v === null) delete x.cada; else x.cada = v;
+    cambio();
+    pintarPrograma();
+    ($('pr-ficha').querySelector('[name="cada"]:checked') || $('pr-otra')).focus({ preventScroll: true });
+  };
+  const otra = el('select', { id: 'pr-otra', aria: 'Otra frecuencia', onchange: () => { if (otra.value !== '') poner(Number(otra.value)); } },
+    ...(CADA_COMUN.includes(vale) ? [el('option', { value: '' }, 'Otra frecuencia')] : []),
+    ...Object.entries(NOMBRE_CADA).filter(([v]) => !CADA_COMUN.includes(Number(v))).map(([v, n]) => el('option', { value: v }, n)));
+  otra.value = CADA_COMUN.includes(vale) ? '' : String(vale);
+  otra.classList.toggle('puesta', !CADA_COMUN.includes(vale));
+  return el('fieldset', { className: 'opciones-n cada-n' }, el('legend', {}, 'Cada cuánto'),
+    ...CADA_COMUN.map((v) => el('label', {}, el('input', { type: 'radio', name: 'cada', checked: v === vale, onchange: () => poner(v) }), el('b', {}, NOMBRE_CADA[v]))),
+    otra,
+    !t ? el('small', { className: 'suave' }, 'Vale para las tareas del grupo que no tienen una propia.')
+      : t.cada === undefined ? el('small', { className: 'suave' }, 'Es la del grupo.')
+        : t.cada === (g.cada || 0) ? null
+          : el('button', { type: 'button', className: 'enlace', onclick: () => poner(null) }, `Usar la del grupo: ${NOMBRE_CADA[g.cada || 0].toLowerCase()}`));
+}
+
+function pintarFichaPrograma() {
+  const que = buscarElegido();
+  $('pr-ficha').hidden = !que;
+  if (!que) return;
+  const { g, i, t, k } = que;
+  const { grupos } = actual.contenido;
+  const ultimo = t ? i === grupos.length - 1 && k === g.tareas.length - 1 : i === grupos.length - 1;
+  const correr = (d) => {
+    if (!(t ? correrTarea(grupos, t.id, d) : correrGrupo(grupos, g.id, d))) return;
+    cambio();
+    pintarPrograma();
+    const b = $('pr-ficha').querySelector(`[data-correr="${d}"]`);
+    (b.disabled ? $('pr-ficha').querySelector(`[data-correr="${-d}"]`) : b).focus();
+  };
+  const flecha = (d, signo, nombre, disabled) => { const b = el('button', { type: 'button', aria: nombre, title: nombre, disabled, onclick: () => correr(d) }, signo); b.dataset.correr = d; return b; };
+  const nombre = campoFicha(t || g, 'nombre', t ? { id: 'pr-nombre', maxLength: 300 } : { id: 'pr-nombre', maxLength: 200, placeholder: 'Servicio, equipo o recinto' });
+  // Enter agrega la siguiente: para escribir una lista de corrido
+  nombre.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || !nombre.value.trim()) return;
+    e.preventDefault();
+    const nueva = tareaNueva();
+    g.tareas.splice(t ? k + 1 : 0, 0, nueva);
+    cambio();
+    pintarEditor(nueva.id);
+  });
+  $('pr-ficha').replaceChildren(
+    el('div', { className: 'cabeza-ficha' }, el('h2', {}, t ? `Tarea ${i + 1}.${k + 1}` : `Grupo ${i + 1}`),
+      el('div', { className: 'mover' }, flecha(-1, '↑', 'Subir', i === 0 && !k), flecha(1, '↓', 'Bajar', ultimo))),
+    el('label', {}, t ? 'Qué hay que hacer' : 'Nombre del grupo', nombre),
+    ...(t ? [el('label', {}, 'Indicaciones para el técnico', campoFicha(t, 'indicaciones', { filas: 3, placeholder: 'Opcional', maxLength: 2000 }))] : []),
+    elegirCada(g, t),
+    ...(t ? [el('div', { className: 'dos' },
+      el('label', {}, 'Cantidad', campoFicha(t, 'cantidad', { placeholder: 'Ej.: 2 un.', maxLength: 40 })),
+      el('label', {}, 'Fotos mínimas', campoFicha(t, 'fotosMin', { type: 'number', min: 0, max: 20 })))]
+      : [selectorEquipo(g)].filter(Boolean)),
+    el('button', { type: 'button', className: 'rechazar', onclick: () => {
+      if (t) {
+        g.tareas.splice(k, 1);
+        elegido = (g.tareas[k] || g.tareas[k - 1] || g).id;
+      } else {
+        if (g.tareas.length && !confirm(`¿Quitar «${g.nombre || 'este grupo'}» con sus ${g.tareas.length} ${g.tareas.length === 1 ? 'tarea' : 'tareas'}?`)) return;
+        grupos.splice(i, 1);
+        limpiarEquipos();
+      }
+      cambio();
+      pintarEditor();
+    } }, t ? 'Quitar tarea' : 'Quitar grupo'));
+}
+
+// Los menús se abren bajo su botón, sin salirse de la ventana
+for (const [boton, menu] of [['pr-agregar', 'menu-agregar'], ['p-mas', 'menu-pauta']]) {
+  $(menu).addEventListener('toggle', (e) => {
+    if (e.newState !== 'open') return;
+    const r = $(boton).getBoundingClientRect();
+    $(menu).style.left = `${Math.max(8, r.right - $(menu).offsetWidth)}px`;
+    $(menu).style.top = `${Math.max(8, Math.min(r.bottom + 4, innerHeight - $(menu).offsetHeight - 8))}px`;
+  });
+  $(menu).addEventListener('click', () => $(menu).hidePopover());
+  addEventListener('scroll', () => { if ($(menu).matches(':popover-open')) $(menu).hidePopover(); }, true);
+}
+$('pr-tarea').addEventListener('click', () => {
+  if (!actual.contenido.grupos.length) actual.contenido.grupos.push(grupoNuevo('Tareas'));
+  const que = buscarElegido();
+  agregarTarea(que ? que.g : actual.contenido.grupos.at(-1));
+});
+for (const id of ['pr-grupo', 'pr-grupo-pie']) $(id).addEventListener('click', agregarGrupo);
+for (const x of ['pegar', 'copiar', 'unidades']) $(`pr-${x}`).addEventListener('click', () => $(`p-${x}`).click());
 
 // ---------- Varias unidades de un mismo equipo ----------
 
@@ -837,7 +1031,7 @@ $('f-unidades').addEventListener('submit', (ev) => {
   $('d-unidades').close();
 });
 
-$('p-grupo').addEventListener('click', () => { const g = grupoNuevo(); actual.contenido.grupos.push(g); cambio(); pintarEditor(g.id); });
+$('p-grupo').addEventListener('click', agregarGrupo);
 
 $('p-pegar').addEventListener('click', () => { $('f-pegar').reset(); $('g-cuenta').textContent = ''; $('d-pegar').showModal(); });
 $('g-texto').addEventListener('input', () => {
@@ -900,7 +1094,7 @@ async function accion(hacer, listo) {
   }
   if (falta) {
     $('p-error').textContent = `${falta.que} no tiene nombre.`;
-    $(`x-${falta.id}`)?.focus();
+    if (actual.esContrato) { pestana('pauta'); pintarEditor(falta.id); } else $(`x-${falta.id}`)?.focus();
   }
 }
 
@@ -981,7 +1175,7 @@ $('p-cerrar').addEventListener('click', () => {
 let enPestana = 'pauta';
 function pestana(cual) {
   enPestana = cual;
-  $('p-ficha').hidden = cual !== 'pauta';
+  $('p-ficha').hidden = cual !== (actual.esContrato ? 'informe' : 'pauta'); // de un contrato, su nombre y lugar van en «Datos del contrato»
   for (const p of ['pauta', 'ciclos', 'terreno', 'avance', 'informe']) {
     $(`t-${p}`).setAttribute('aria-selected', String(p === cual));
     $(`panel-${p}`).hidden = p !== cual;

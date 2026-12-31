@@ -72,13 +72,12 @@ dialog::backdrop { background: rgb(0 0 0 / .55); } #d-foto { width: min(1000px, 
 .par { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 8px; margin-top: 8px; } .par figure { margin: 0; } .par img { display: block; width: 100%; height: 140px; object-fit: cover; background: var(--superficie); border-radius: 8px; } .par figcaption { color: var(--suave); font-size: .85rem; }
 .chapa.terreno, .chapa.lista, .chapa.facturada { color: var(--ok); } .chapa.entregada { color: var(--espera); } .chapa.contrato, .chapa.contrato-cerrado { color: var(--suave); }
 .fila-ciclo td:nth-child(2) { padding-left: 36px; } .fila-contrato { background: var(--superficie); }
-.programa .grupo-cabeza { grid-template-columns: 44px 1fr 180px auto; } .programa .tarea { grid-template-columns: 44px 1fr 180px 90px 84px 122px; } .programa select { margin: 0; }
 fieldset { border: 1px solid var(--borde); border-radius: 8px; margin: 0 0 12px; padding: 10px 12px; } legend { font-weight: 700; padding: 0 4px; }
 .casilla { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin: 6px 0; } .casilla input { width: 18px; height: 18px; flex: none; margin: 2px 0 0; accent-color: var(--naranjo); }
 #d-nuevo .casilla small { display: block; } #y-tareas { max-height: 44vh; overflow: auto; } #y-tareas .casilla + .casilla { margin-left: 28px; }
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .ficha .fila-entera { grid-column: 1 / -1; }
 .jornada { display: grid; grid-template-columns: 110px 1fr 1fr; gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--borde); } .jornada p { grid-column: 2 / -1; margin: 0; white-space: pre-wrap; }
-@media (max-width: 760px) { .programa .grupo-cabeza { grid-template-columns: 36px 1fr; } .programa .grupo-cabeza > * { grid-column: 2; } .programa .grupo-cabeza > .numero { grid-column: 1; } .programa .tarea { grid-template-columns: 36px 1fr 1fr; } .programa .tarea > select { grid-column: 2 / -1; } .dos, .jornada { grid-template-columns: 1fr; } .jornada p { grid-column: 1; } }
+@media (max-width: 760px) { .dos, .jornada { grid-template-columns: 1fr; } .jornada p { grid-column: 1; } }
 .equipo { display: grid; grid-template-columns: 56px 1.4fr 230px 1.6fr; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--borde); } .equipo select, .equipo input { margin: 0; } @media (max-width: 760px) { .equipo { grid-template-columns: 56px 1fr; } .equipo select, .equipo input { grid-column: 1 / -1; } }
 /* Quién ve hoy esta pauta en el celular, y qué falta para que la vean */
 .donde { margin: 0 0 12px; padding: 10px 14px; border-left: 4px solid var(--naranjo-texto); background: var(--superficie); border-radius: 0 8px 8px 0; }
@@ -148,3 +147,19 @@ td.opciones { width: 54px; padding-inline: 4px; text-align: right; } td.opciones
 .acciones-p { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 /* En la lista, un solo naranjo fuerte: «Nueva pauta» */
 #filas .principal { background: var(--tinte); border-color: var(--tinte-borde); color: var(--tinte-texto); }
+/* Programa de un contrato: la lista y la ficha de lo elegido (maqueta A) */
+.programa-dos { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+.lista-programa { overflow: hidden; } .cabeza-programa, .cabeza-ficha { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .cabeza-programa { padding: 8px 14px; } .cabeza-programa h2, .cabeza-ficha h2 { margin: 0; }
+.fila-programa { position: relative; display: flex; align-items: center; border-top: 1px solid var(--borde); } .fila-programa.de-grupo { background: var(--plano); padding-right: 14px; } .fila-programa.de-grupo .elegir-fila { padding-left: 40px; font-weight: 900; }
+.asa { flex: 0 0 40px; text-align: center; color: var(--suave); cursor: grab; }
+.elegir-fila { flex: 1; min-width: 0; display: grid; grid-template-columns: 38px minmax(0, 1fr) 150px 76px; align-items: center; gap: 8px; min-height: 42px; padding: 8px 14px 8px 0; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 400; } .elegir-fila:hover { background: none; } .fila-programa:hover { background: var(--plano); } .elegir-fila:focus-visible { outline-offset: -3px; }
+.elegir-fila .numero { padding: 0; } .elegir-fila .nombre { overflow-wrap: anywhere; } .elegir-fila .chapa { justify-self: start; } .de-grupo .elegir-fila { grid-template-columns: 38px minmax(0, 1fr); }
+.fila-programa:has([aria-current]) { background: var(--tinte); box-shadow: inset 3px 0 0 var(--naranjo); color: var(--tinte-texto); } .fila-programa:has([aria-current]) :is(.suave, .asa) { color: inherit; } .fila-programa [aria-current] .chapa { background: var(--fondo); }
+.fila-programa.antes::before, .fila-programa.despues::after { content: ""; position: absolute; inset-inline: 0; height: 3px; background: var(--naranjo); } .fila-programa.antes::before { top: -2px; } .fila-programa.despues::after { bottom: -2px; }
+#pr-lista > .vacio { margin: 0; border-radius: 0; border-top: 1px solid var(--borde); } #pr-grupo-pie { display: block; width: 100%; padding: 10px 14px 10px 86px; border-top: 1px solid var(--borde); border-radius: 0; text-align: left; }
+.ficha-programa { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; scrollbar-width: thin; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; } .ficha-programa label { margin: 0; } .ficha-programa textarea { resize: vertical; } .ficha-programa .repite { padding: 0; background: none; }
+.opciones-n.cada-n { margin: 0; } .cada-n label { padding: 8px 12px; } .cada-n select { margin: 0; } .cada-n select, .cada-n > small, .cada-n > .enlace { grid-column: 1 / -1; } .cada-n > .enlace { justify-self: start; } .cada-n select.puesta { border-color: var(--naranjo); box-shadow: inset 0 0 0 1px var(--naranjo); background: var(--tinte); color: var(--tinte-texto); font-weight: 700; }
+#p-mas { min-width: 44px; } #menu-pauta, #menu-agregar { max-width: calc(100vw - 16px); }
+@media (max-width: 1100px) { .programa-dos { grid-template-columns: minmax(0, 1fr) 320px; } .elegir-fila { grid-template-columns: 38px minmax(0, 1fr) auto; } .elegir-fila .n-fotos { display: none; } }
+@media (max-width: 900px) { .programa-dos { grid-template-columns: minmax(0, 1fr); } .ficha-programa { position: static; max-height: none; } }
+@media (max-width: 760px) { .asa { display: none; } .elegir-fila, .fila-programa.de-grupo .elegir-fila { padding-left: 14px; } .elegir-fila, .de-grupo .elegir-fila { grid-template-columns: 34px minmax(0, 1fr); } .elegir-fila .chapa { grid-column: 2; } #pr-grupo-pie { padding-left: 56px; } .ficha-programa .dos { grid-template-columns: 1fr 1fr; } }
