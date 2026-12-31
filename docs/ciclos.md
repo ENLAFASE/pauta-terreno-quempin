@@ -13,7 +13,7 @@
 
 - Cada técnico envía **su** reporte por **cada día** trabajado. El reporte de uno no cierra las fotos de otro.
 - El avance se acumula: la tarea que alguien deja realizada el lunes sigue realizada el martes para todos.
-- El celular avisa si a un técnico le falta reportar un día anterior. La oficina ve en «Preinforme» las jornadas reunidas y las fotos sin reporte.
+- El celular avisa si a un técnico le falta reportar un día anterior. La oficina ve en «Informe» las jornadas reunidas y las fotos sin reporte.
 - El Word trae la tabla «Trabajo en terreno»: fecha, personal y tareas. Los comentarios de los reportes son internos y no se imprimen.
 
 ## Contratos
@@ -30,7 +30,7 @@
 
 - Los equipos se escriben una vez, en «Datos del contrato», uno por línea: `M1 = Marmita 1, marca y modelo`. Sin código, la oficina asigna uno (E1, E2…).
 - **El código identifica al equipo en todos los ciclos.** Cambiarlo o reutilizarlo para otro equipo altera el historial; el nombre se puede corregir.
-- En el «Preinforme» de cada ciclo el ingeniero indica cómo quedó cada equipo (operativo, con inconveniente o no incluido), una observación y el tipo de mantenimiento. Lo decide la oficina, no el técnico.
+- En el «Informe» de cada ciclo el ingeniero indica cómo quedó cada equipo (operativo, con inconveniente o no incluido), una observación y el tipo de mantenimiento. Lo decide la oficina, no el técnico.
 - El Word usa esos estados en «Condiciones de entrega» y arma el «Historial de mantenimiento», con el formato de los informes de contrato: una fila por ciclo y una columna por equipo. Llega hasta el ciclo del informe, no incluye los posteriores.
 - En un trabajo único hay equipos y estados, pero no historial.
 - Los servicios anteriores a la app no aparecen: esas filas se agregan a mano en el Word.

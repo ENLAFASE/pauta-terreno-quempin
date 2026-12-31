@@ -51,7 +51,7 @@
       <div class="titulo-fila">
         <h1>Proyectos</h1>
         <input id="buscar" type="search" placeholder="Buscar por nombre, lugar o N°" aria-label="Buscar proyecto">
-        <button id="nuevo" class="principal" type="button">Nuevo proyecto</button>
+        <button id="nuevo" class="principal" type="button">Nueva pauta</button>
       </div>
       <div class="tabla-caja">
         <table>
@@ -60,33 +60,36 @@
         </table>
       </div>
       <p id="sin-filas" class="vacio" hidden></p>
-      <button id="ver-eliminados" class="enlace" type="button" hidden></button>
+      <div id="pie-lista"><button id="ver-eliminados" class="enlace" type="button" hidden></button></div>
     </section>
 
     <section id="v-pauta" hidden>
       <div class="titulo-fila">
         <a id="p-volver" class="volver" href="#/">← Proyectos</a>
+        <h1 id="p-cabeza"></h1>
         <span id="p-estado" class="chapa"></span>
         <span id="p-guardado" class="suave" role="status"></span>
-        <span class="empuja"></span>
+        <div class="acciones-p">
         <button id="p-modalidad" type="button" hidden></button>
         <button id="p-cerrar" type="button"></button>
         <button id="p-ciclo" type="button" hidden>Crear ciclo</button>
         <button id="p-guardar" class="principal" type="button">Guardar y publicar</button>
+        </div>
       </div>
       <p id="p-donde" class="donde" hidden></p>
       <p id="p-error" class="error" role="alert"></p>
-      <div class="ficha">
+      <nav class="pestanas" role="tablist">
+        <button id="t-pauta" type="button" role="tab" aria-controls="panel-pauta"></button>
+        <button id="t-ciclos" type="button" role="tab" aria-controls="panel-ciclos" hidden></button>
+        <button id="t-terreno" type="button" role="tab" aria-controls="panel-terreno"></button>
+        <button id="t-avance" type="button" role="tab" aria-controls="panel-avance"></button>
+        <button id="t-informe" type="button" role="tab" aria-controls="panel-informe"></button>
+      </nav>
+      <div id="p-ficha" class="ficha">
         <label class="ancha"><span id="p-nombre-titulo">Proyecto</span> <input id="p-titulo" maxlength="200"></label>
         <label>Lugar <input id="p-lugar" maxlength="200"></label>
         <label id="p-caja-req">N° de requerimiento <input id="p-req" maxlength="20" list="lista-req" placeholder="Si ya lo tiene"></label>
       </div>
-      <nav class="pestanas" role="tablist">
-        <button id="t-pauta" type="button" role="tab" aria-controls="panel-pauta">Pauta</button>
-        <button id="t-ciclos" type="button" role="tab" aria-controls="panel-ciclos" hidden>Ciclos e informes</button>
-        <button id="t-avance" type="button" role="tab" aria-controls="panel-avance">Revisión y fotos</button>
-        <button id="t-informe" type="button" role="tab" aria-controls="panel-informe">Preinforme</button>
-      </nav>
       <div id="panel-pauta" role="tabpanel" aria-labelledby="t-pauta">
         <div class="herramientas">
           <button id="p-grupo" type="button">Agregar grupo</button>
@@ -99,6 +102,7 @@
         <p id="sin-grupos" class="vacio">Esta pauta está vacía. Pega la lista de partidas, usa una plantilla o agrega un grupo.</p>
       </div>
       <div id="panel-ciclos" role="tabpanel" aria-labelledby="t-ciclos" hidden></div>
+      <div id="panel-terreno" role="tabpanel" aria-labelledby="t-terreno" hidden></div>
       <div id="panel-avance" role="tabpanel" aria-labelledby="t-avance" hidden></div>
       <div id="panel-informe" role="tabpanel" aria-labelledby="t-informe" hidden></div>
     </section>
@@ -108,26 +112,41 @@
 
   <dialog id="d-nuevo">
     <form id="f-nuevo">
-      <h2>Nuevo proyecto</h2>
+      <h2>Nueva pauta</h2>
       <div id="n-elegir" hidden>
         <label>Proyecto en ejecución <input id="n-buscar" type="search" autocomplete="off" placeholder="Busca por N°, nombre o lugar"></label>
         <ul id="n-lista" class="elegir" aria-label="Proyectos en ejecución"></ul>
         <button id="n-a-mano" class="enlace" type="button">No está en la lista: escribirlo a mano</button>
       </div>
       <div id="n-datos">
-      <button id="n-de-lista" class="enlace" type="button" hidden>← Elegir otro proyecto de la lista</button>
-      <label>N° de requerimiento <input id="n-req" maxlength="20" placeholder="Puedes agregarlo después"></label>
+      <div id="n-elegido" hidden>
+        <b class="rotulo">Proyecto en ejecución</b>
+        <div class="elegido"><span id="n-e-req" class="n-ficha"></span><span class="crece"><b id="n-e-nombre"></b><small id="n-e-detalle"></small></span><button id="n-cambiar" class="enlace" type="button">Cambiar</button></div>
+      </div>
+      <button id="n-de-lista" class="enlace" type="button" hidden>← Elegir un proyecto de la lista</button>
+      <label id="n-caja-req">N° de requerimiento <input id="n-req" maxlength="20" placeholder="Puedes agregarlo después"></label>
       <p id="n-quempin" class="suave" role="status"></p>
-      <label>Nombre del proyecto <input id="n-titulo" maxlength="200" required></label>
-      <label>Lugar <input id="n-lugar" maxlength="200"></label>
-      <fieldset>
+      <label id="n-caja-titulo">Nombre del proyecto <input id="n-titulo" maxlength="200" required></label>
+      <label id="n-caja-lugar">Lugar <input id="n-lugar" maxlength="200"></label>
+      <fieldset class="opciones-n">
         <legend>¿Cómo se informa?</legend>
-        <label class="casilla"><input type="radio" name="modalidad" checked> <span><b>Trabajo único</b><small class="suave">Un solo informe al final, aunque dure varios días o participen varios técnicos.</small></span></label>
-        <label class="casilla"><input id="n-contrato" type="radio" name="modalidad"> <span><b>Contrato por ciclos</b><small class="suave">Un informe y una factura por cada ciclo: mensual, trimestral, anual u otro. Los técnicos ven cada ciclo, no el contrato.</small></span></label>
+        <label title="Aunque dure varios días o participen varios técnicos"><input type="radio" name="modalidad" checked> <span><b>Trabajo único</b><small>Un solo informe al final</small></span></label>
+        <label title="Mensual, trimestral, anual u otro. Los técnicos ven cada ciclo, no el contrato"><input id="n-contrato" type="radio" name="modalidad"> <span><b>Contrato por ciclos</b><small>Un informe y una factura por ciclo</small></span></label>
       </fieldset>
+      <fieldset class="opciones-n cuatro">
+        <legend>¿Desde dónde partes?</legend>
+        <label><input type="radio" name="inicio" value="blanco" checked> <span><b>En blanco</b></span></label>
+        <label><input type="radio" name="inicio" value="plantilla"> <span><b>Plantilla</b></span></label>
+        <label><input type="radio" name="inicio" value="pegar"> <span><b>Pegar lista</b></span></label>
+        <label id="n-caja-copiar"><input type="radio" name="inicio" value="copiar"> <span><b>Copiar otra</b></span></label>
+      </fieldset>
+      <select id="n-plantilla" aria-label="Plantilla" hidden></select>
+      <select id="n-copiar" aria-label="Pauta que se copia" hidden></select>
+      <textarea id="n-pegar" rows="6" aria-label="Lista de tareas" placeholder="1 Sala de calderas&#10;1.1 Limpiar el quemador&#10;1.2 Cambiar electrodos" hidden></textarea>
+      <p id="n-cuenta" class="suave" role="status"></p>
       </div>
       <p id="m-nuevo" class="error" role="alert"></p>
-      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="n-crear" class="principal">Crear proyecto</button></div>
+      <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="n-crear" class="principal">Crear y revisar la pauta</button></div>
     </form>
   </dialog>
 

@@ -24,10 +24,10 @@ De los documentos comerciales se usa solo la contraparte; los montos no se guard
 
 ### Cómo se comporta la oficina
 
-1. En «Nuevo proyecto» se elige de la lista de proyectos en ejecución (`GET /api/requerimientos`: los «Adjudicado» de la Planilla, el nombre corto de `proyectos.json`, el del Portal, solo ayuda a reconocerlo: se guarda el completo, que sale en la portada del informe). N°, nombre y lugar quedan fijos; el lugar se escribe solo si la Planilla no lo trae. Uno que ya tiene pauta la abre. Lo que no está en la lista se escribe a mano: con el N° se completan nombre y lugar.
+1. En «Nueva pauta» se elige de la lista de proyectos en ejecución (`GET /api/requerimientos`: los «Adjudicado» de la Planilla, el nombre corto de `proyectos.json`, el del Portal, solo ayuda a reconocerlo: se guarda el completo, que sale en la portada del informe). N°, nombre y lugar quedan fijos; el lugar se escribe solo si la Planilla no lo trae. Uno que ya tiene pauta la abre. Lo que no está en la lista se escribe a mano: con el N° se completan nombre y lugar.
 2. Al crear la pauta, los datos se guardan en la tabla `fichas`. Si Quempin no responde, la pauta se crea igual.
 3. Si el N° se agrega o cambia después, se traen al guardar. Los datos del N° anterior dejan de usarse.
-4. En «Preinforme», una corrección se guarda aparte y manda; al borrarla vuelve el dato de Quempin. «Actualizar desde Quempin» no toca las correcciones.
+4. En «Informe», una corrección se guarda aparte y manda; al borrarla vuelve el dato de Quempin. «Actualizar desde Quempin» no toca las correcciones.
 
 El nombre y el lugar de una pauta ya creada no cambian solos: son los que ven los técnicos. Los técnicos no ven la ficha.
 

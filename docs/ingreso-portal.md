@@ -24,3 +24,7 @@ No hay que registrar nada en Entra ni agregar direcciones a la app «Portal QUEM
    Si la cuenta ya existe, conserva su clave y su rol. Los correos no van en este repositorio.
 
 **Quitar a alguien:** `sin-portal` (corta el ingreso y sus sesiones) o `baja`.
+
+## Se ve como parte del Portal (2026-12-30)
+
+Pedido de Cristóbal: que la oficina no parezca una ventana dentro de otra. Al cargar, la oficina manda `quempin-marco` (`que: 'hola'`) y el Portal contesta con su tema (`dark` o `light`), también cuando la persona lo cambia. Con esa respuesta, y solo con ella, `<html>` queda con la clase `integrada`: sin cabecera y con los colores del Portal. Esos colores son una copia de su `portal.css`. Con una ventana abierta manda `que: 'velo'`, para que el Portal oscurezca lo que rodea al marco. Con un Portal que no contesta, o abierta aparte, se ve con su cabecera de siempre.
