@@ -97,3 +97,54 @@ td.opciones { width: 54px; padding-inline: 4px; text-align: right; } td.opciones
 #d-compartir .acciones { flex-wrap: wrap; } #ver-eliminados { margin-top: 12px; }
 .eliminados { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; } .eliminados li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--borde); } .eliminados span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .eliminados small { display: block; color: var(--suave); }
 .publicar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+/* Pasos, revisión y «Nueva pauta» (maquetas elegidas por Cristóbal, 2026-12-30). El color dice qué hacer: naranjo, sigue; rojo, hay que corregir; verde, listo; gris, lo demás. */
+:root { --tinte: #FFF2EB; --tinte-borde: #F3C2A8; --tinte-texto: #7A2800; --plano: #F5F5F6; }
+@media (prefers-color-scheme: dark) { :root { --tinte: #3A2417; --tinte-borde: #6B3A1F; --tinte-texto: #FFC6A6; --plano: #222225; } }
+.chapa { border: 0; padding: 3px 10px; background: var(--plano); color: var(--suave); font-weight: 700; }
+.chapa.por-revisar, .chapa.terreno, .chapa.lista, .chapa.entregada { background: var(--tinte); color: var(--tinte-texto); }
+.chapa.rechazada { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); }
+.chapa.aprobada, .chapa.facturada { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.chapa.borrador, .chapa.contrato, .chapa.contrato-cerrado, .chapa.cerrada, .chapa.sin-marca { background: var(--plano); color: var(--suave); }
+.n-ficha { display: inline-block; padding: 1px 9px; border: 1px solid var(--tinte-borde); border-radius: 99px; background: var(--tinte); color: var(--naranjo-texto); font-size: .85rem; font-weight: 900; vertical-align: middle; }
+#p-cabeza { font-size: 1.35rem; font-weight: 900; min-width: 0; overflow-wrap: anywhere; }
+.caja { border: 1px solid var(--borde); border-radius: 10px; background: var(--fondo); }
+.pestanas { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; background: var(--fondo); }
+.pestanas button { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; border: 0; border-left: 1px solid var(--borde); text-align: left; font-weight: 400; } .pestanas button:first-child { border-left: 0; } .pestanas button:focus-visible { outline-offset: -3px; }
+.pestanas i { flex: 0 0 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--plano); color: var(--suave); font-style: normal; font-size: .85rem; font-weight: 900; } .pestanas small { display: block; color: var(--suave); }
+.pestanas .hecho i { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.pestanas button[aria-selected="true"] { background: var(--tinte); color: var(--tinte-texto); box-shadow: inset 0 -3px 0 var(--naranjo); } .pestanas [aria-selected="true"] small { color: inherit; } .pestanas [aria-selected="true"] i { background: var(--naranjo); color: #000; }
+.barra-revision button[aria-pressed="true"] { background: var(--tinte); border-color: var(--naranjo); color: var(--tinte-texto); }
+.revisar { display: grid; grid-template-columns: 270px minmax(0, 1fr) 300px; gap: 14px; align-items: start; margin-top: 12px; }
+.lista-tareas, .decision { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; scrollbar-width: thin; }
+.rotulo { margin: 0; font-size: .85rem; font-weight: 900; color: var(--suave); } .lista-tareas .rotulo { padding: 10px 14px 6px; }
+.lista-tareas button { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; padding: 10px 12px; border: 0; border-top: 1px solid var(--borde); border-left: 3px solid transparent; border-radius: 0; background: none; text-align: left; overflow-wrap: anywhere; } .lista-tareas button:hover { background: var(--plano); } .lista-tareas button:focus-visible { outline-offset: -3px; }
+.lista-tareas button[aria-current] { background: var(--tinte); border-left-color: var(--naranjo); color: var(--tinte-texto); } .lista-tareas [aria-current] .chapa { background: var(--fondo); }
+.visor { padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.grandes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .grandes.una { grid-template-columns: 1fr; }
+.grandes button { position: relative; padding: 0; border: 0; background: none; text-align: left; font-weight: 400; } .grandes img { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 62vh; object-fit: cover; border-radius: 8px; background: var(--plano); }
+.momento { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 6px; background: rgb(0 0 0 / .72); color: #fff; font-size: .8rem; font-weight: 700; } .pie-foto { display: block; padding: 5px 2px 0; color: var(--suave); font-size: .9rem; }
+.nota { padding: 10px 14px; border-radius: 8px; background: var(--plano); white-space: pre-wrap; } .nota b { display: block; font-size: .9rem; }
+.decision { padding: 16px; display: flex; flex-direction: column; gap: 12px; } .decision h2, .decision p { margin: 0; overflow-wrap: anywhere; } .decision dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; } .decision dt { color: var(--suave); } .decision dd { margin: 0; text-align: right; font-weight: 700; }
+.decidir { display: flex; flex-direction: column; gap: 10px; } .decidir label { margin: 0; } .decidir textarea { resize: vertical; }
+#d-nuevo { width: min(640px, calc(100vw - 24px)); }
+.elegido { display: flex; align-items: center; gap: 12px; margin: 6px 0 16px; padding: 12px 14px; border-radius: 10px; background: var(--plano); } .elegido .crece { flex: 1; min-width: 0; overflow-wrap: anywhere; } .elegido small { display: block; color: var(--suave); }
+.opciones-n { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0; border: 0; margin: 0 0 14px; } .opciones-n legend { padding: 0; margin-bottom: 6px; } .opciones-n.cuatro { grid-template-columns: repeat(4, 1fr); margin-bottom: 0; }
+.opciones-n label { position: relative; margin: 0; padding: 10px 13px; border: 1px solid var(--borde); border-radius: 10px; font-weight: 400; cursor: pointer; } .opciones-n small { display: block; color: var(--suave); }
+.opciones-n input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .opciones-n label:has(:checked) { border-color: var(--naranjo); box-shadow: inset 0 0 0 1px var(--naranjo); background: var(--tinte); color: var(--tinte-texto); } .opciones-n label:has(:checked) small { color: inherit; } .opciones-n label:has(:focus-visible) { outline: 3px solid var(--naranjo); outline-offset: 1px; }
+#d-nuevo select, #n-pegar { margin-top: 10px; } #n-cuenta { margin: 6px 0 0; min-height: 1.45em; }
+#pie-lista { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 12px; } #pie-lista #ver-eliminados { margin: 0; }
+@media (max-width: 1100px) { .revisar { grid-template-columns: 220px minmax(0, 1fr); } .decision { grid-column: 1 / -1; position: static; max-height: none; } }
+@media (max-width: 760px) { .pestanas { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } .revisar { grid-template-columns: minmax(0, 1fr); } .lista-tareas { order: 3; position: static; max-height: none; } .grandes { grid-template-columns: 1fr; } .opciones-n.cuatro { grid-template-columns: 1fr 1fr; } input, textarea, select { font-size: 16px; } }
+/* Dentro del Portal: sin cabecera propia, con sus colores (portal.css) y su tema, que llegan por mensaje */
+.integrada { --fondo: #ffffff; --superficie: #f4f2ee; --plano: #f4f2ee; --pagina: #f4f2ee; --texto: #171513; --suave: #5f5e5a; --borde: #d5d3ca; --naranjo-texto: #b23a00; --ok: #0d652d; --espera: #8a5300; --error: #b3261e; --tinte: #fff2eb; --tinte-borde: #f3c2a8; --tinte-texto: #7a2800; color-scheme: light; }
+.integrada[data-tema="dark"] { --fondo: #221f1c; --superficie: #0d0d0d; --plano: #0d0d0d; --pagina: #0d0d0d; --texto: #ffffff; --suave: #b4b2ab; --borde: #383835; --naranjo-texto: #ff8a4d; --ok: #5bd17f; --espera: #f2b84b; --error: #ff6b5e; --tinte: #3a2417; --tinte-borde: #6b3a1f; --tinte-texto: #ffc6a6; color-scheme: dark; }
+.integrada body { background: var(--pagina); } .integrada .cabecera { display: none; } .integrada main { max-width: none; padding: 2px 2px 24px; }
+.integrada .tabla-caja { border: 1px solid var(--borde); border-radius: 10px; background: var(--fondo); } .integrada tbody tr:last-child td { border-bottom: 0; } .integrada .fila-contrato { background: none; }
+.integrada .grupo, .integrada #panel-informe, .integrada #panel-terreno { background: var(--fondo); } .integrada #panel-informe, .integrada #panel-terreno { border: 1px solid var(--borde); border-radius: 10px; padding: 16px 18px; }
+.integrada .vacio { background: var(--fondo); } .integrada dialog::backdrop { background: rgb(0 0 0 / .5); }
+.integrada #respaldo { min-height: 0; padding: 6px 0; border: 0; background: none; color: var(--naranjo-texto); }
+#v-pauta > .titulo-fila .suave { flex: 0 1 auto; min-width: 0; } #v-pauta #p-cabeza { flex: 0 1 auto; max-width: 48%; }
+@media (max-width: 760px) { .integrada main { padding: 2px 14px 24px; } #v-pauta #p-cabeza { max-width: none; } }
+.acciones-p { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+/* En la lista, un solo naranjo fuerte: «Nueva pauta» */
+#filas .principal { background: var(--tinte); border-color: var(--tinte-borde); color: var(--tinte-texto); }

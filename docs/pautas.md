@@ -61,10 +61,13 @@ Entrar → elegir proyecto → elegir tarea → fotos → volver y repetir → e
 - **Un rechazo reabre la tarea** en el celular. «Ya la corregí» la devuelve a «Por revisar». Esa marca lleva en `vio` la revisión que el técnico tenía a la vista: una marca hecha sin señal, sin haber visto el rechazo, no lo tapa.
 - **Aprobar exige haber visto lo último.** Si llegó otra foto o cambió la marca, el servicio responde `cambio` y hay que mirar de nuevo.
 
+- **La pantalla de revisión** (2026-12-30): tareas, fotos y decisión lado a lado. Aprobar o pedir corrección pasa a la siguiente por revisar. Un proyecto con algo por revisar se abre ahí. Las pestañas son los pasos (Pauta, Terreno, Revisión, Informe) y cada una dice en qué va.
+- **«Nueva pauta»** (antes «Nuevo proyecto»): los proyectos nacen en Requerimientos. La pauta parte en blanco, de una plantilla, de una lista pegada o de otra pauta.
+
 ## Varias unidades de un mismo equipo (pedido de Enzo, 2026-12-30)
 
 - **La oficina pone la cantidad:** «Varias unidades iguales» pide el equipo («Marmita»), cuántas hay (2 a 100) y qué grupos se repiten. Los demás grupos se hacen una sola vez. La pauta se escribe una vez.
-- **El técnico identifica cada unidad** al abrirla por primera vez (ubicación, número del cliente, serie) y sin eso no ve sus tareas. Funciona sin señal. No deja repetir un identificador del mismo equipo. La oficina lo puede corregir en «Revisión y fotos», hasta entregar el informe.
+- **El técnico identifica cada unidad** al abrirla por primera vez (ubicación, número del cliente, serie) y sin eso no ve sus tareas. Funciona sin señal. No deja repetir un identificador del mismo equipo. La oficina lo puede corregir en «Revisión», hasta entregar el informe.
 - **Cada unidad es independiente:** avance, fotos, revisión y sección propia en el Word. Las tareas se numeran con la unidad: `U3 1.2` (`A3`, `B1`… si hay más de un equipo).
 - **La unidad 1 conserva el id de la tarea** y las demás le agregan `-2`, `-3`… Así se pueden agregar unidades con el trabajo empezado. Se quitan siempre las últimas, y nunca una con fotos o avances.
 - **En un contrato** se identifican una vez: el nombre pasa a los demás ciclos. Si se corrige en un ciclo, los que ya tenían uno propio no cambian.
@@ -73,7 +76,7 @@ Entrar → elegir proyecto → elegir tarea → fotos → volver y repetir → e
 
 ## Preinforme en Word (2026-12-28)
 
-- **Entra solo lo aprobado,** sin las fotos rechazadas. La pestaña «Preinforme» lista las partidas que quedan fuera y por qué. Los porcentajes se calculan sobre todas las partidas, salvo las aprobadas como «no aplica».
+- **Entra solo lo aprobado,** sin las fotos rechazadas. La pestaña «Informe» lista las partidas que quedan fuera y por qué. Los porcentajes se calculan sobre todas las partidas, salvo las aprobadas como «no aplica».
 - **Las fotos van en pares:** la de antes a la izquierda y la de después a la derecha. Las demás, en el orden en que se tomaron. El pie lleva momento, fecha y comentario; los comentarios forman también la descripción de la tarea.
 - **Lo que falta sale en amarillo** (N° Doc., RUT, contacto, equipos entregados). El índice se crea en Word: clic derecho, «Actualizar campos».
 - **Los datos del requerimiento** (cliente, tipo de informe, N° Doc.) se guardan con el proyecto y vienen de Quempin con el N° de requerimiento: ver [quempin.md](quempin.md). Revisión, fecha, autor, observaciones y factura son de cada informe y también se guardan. Una pauta es un informe: ver [ciclos.md](ciclos.md).

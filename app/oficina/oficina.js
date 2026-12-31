@@ -85,7 +85,7 @@ function explicar(e) {
     case 'requerimiento': return 'Ese N° de requerimiento no existe en Quempin.';
     case 'quempin': return 'Quempin no respondió. Intenta de nuevo en un momento.';
     case 'sin-conexion': return 'La conexión con Quempin todavía no está configurada.';
-    case 'entregada': return 'Este informe ya se marcó como entregado. Reábrelo en «Preinforme» para cambiarlo.';
+    case 'entregada': return 'Este informe ya se marcó como entregado. Reábrelo en «Informe» para cambiarlo.';
     case 'ciclo-repetido': return 'Este contrato ya tiene un ciclo con ese nombre.';
     case 'ciclos-abiertos': return 'Hay ciclos en terreno. Entrégalos o ciérralos antes de cerrar el contrato.';
     case 'contrato-cerrado': return 'El contrato está cerrado. Reábrelo para crear otro ciclo.';
@@ -228,7 +228,7 @@ async function abrirRuta() {
     } else {
       actual = null;
       ({ pautas, eliminadas = [] } = await pedir('GET', '/api/pautas'));
-      if (!enEjecucion.length) traerEnEjecucion(); // sin esperar: la lista ya está al abrir «Nuevo proyecto»
+      if (!enEjecucion.length) traerEnEjecucion(); // sin esperar: la lista ya está al abrir «Nueva pauta»
       pintarLista();
       ver('lista');
       // El (+) del Portal abre la oficina en «#/nuevo»: el formulario sale de inmediato
@@ -265,6 +265,8 @@ const resumenDe = (p) => resumir(gruposDe(p), (id) => avanceTarea(p.avance, id))
 
 const chapaEtapa = (p, r) => { const e = etapaDe(p, r); return el('span', { className: `chapa ${e}` }, ETAPA[e]); };
 
+const fichaReq = (p) => (p.req ? el('span', { className: 'n-ficha' }, p.req) : '—');
+
 function pintarLista(error) {
   const texto = $('buscar').value;
   const encontradas = new Set(buscar(pautas, texto));
@@ -280,12 +282,12 @@ function pintarLista(error) {
     const r = resumenDe(p);
     if (p.esContrato) {
       const n = pautas.filter((x) => x.contrato && x.contrato.clave === p.clave).length;
-      return el('tr', { className: 'fila-contrato' }, el('td', { className: 'num' }, p.req || '—'),
+      return el('tr', { className: 'fila-contrato' }, el('td', { className: 'num' }, fichaReq(p)),
         el('td', {}, el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, p.titulo), el('small', {}, p.lugar)),
         el('td', {}, chapaEtapa(p, r)), el('td', { colSpan: 4, className: 'suave' }, n || p.estado === 'cerrada' ? `${n} ${n === 1 ? 'ciclo' : 'ciclos'}` : botonPublicar(p)), celdaOpciones(p));
     }
     return el('tr', { className: p.contrato ? 'fila-ciclo' : '' },
-      el('td', { className: 'num' }, p.contrato ? '' : p.req || '—'),
+      el('td', { className: 'num' }, p.contrato ? '' : fichaReq(p)),
       el('td', {}, el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, p.titulo), el('small', {}, p.contrato ? '' : p.lugar)),
       el('td', {}, chapaEtapa(p, r),
         p.estado === 'publicada' && p.sinPublicar ? el('small', {}, 'Con cambios sin publicar') : null),
@@ -296,7 +298,7 @@ function pintarLista(error) {
       celdaOpciones(p));
   }));
   $('sin-filas').hidden = vistas.length > 0;
-  $('sin-filas').textContent = error || (pautas.length ? 'Ningún proyecto coincide con la búsqueda.' : 'Todavía no hay proyectos. Crea el primero con «Nuevo proyecto».');
+  $('sin-filas').textContent = error || (pautas.length ? 'Ningún proyecto coincide con la búsqueda.' : 'Todavía no hay proyectos. Crea la primera pauta con «Nueva pauta».');
   $('ver-eliminados').hidden = !eliminadas.length;
   $('ver-eliminados').textContent = `Eliminados (${eliminadas.length})`;
 }
@@ -393,7 +395,7 @@ $('el-si').addEventListener('click', async () => {
     else $('el-si').disabled = false;
     $('m-eliminar').textContent = x.message === 'version' ? 'Otra persona cambió este proyecto. La lista ya está al día: revísalo y vuelve a intentar.'
       : x.message === 'proyecto' ? 'Este proyecto ya estaba eliminado.'
-        : x.message === 'entregada' ? 'Tiene un informe entregado. Reábrelo en «Preinforme» antes de eliminar.' : explicar(x);
+        : x.message === 'entregada' ? 'Tiene un informe entregado. Reábrelo en «Informe» antes de eliminar.' : explicar(x);
   }
 });
 
@@ -428,6 +430,7 @@ $('nuevo').addEventListener('click', () => {
   $('m-nuevo').textContent = '';
   $('n-quempin').textContent = '';
   puestos = {};
+  opcionesInicio();
   soltarProyecto(enEjecucion.length > 0);
   $('d-nuevo').showModal();
   traerEnEjecucion();
@@ -464,6 +467,8 @@ function soltarProyecto(conLista) {
   $('n-crear').hidden = conLista;
   $('n-titulo').required = !conLista; // oculto y obligatorio, el navegador no deja enviar
   $('n-de-lista').hidden = !enEjecucion.length;
+  $('n-elegido').hidden = true;
+  for (const c of ['req', 'titulo', 'lugar']) $(`n-caja-${c}`).hidden = false;
   if (conLista) { $('n-buscar').value = ''; pintarEnEjecucion(); if ($('d-nuevo').open) $('n-buscar').focus(); }
 }
 
@@ -491,7 +496,14 @@ function elegirProyecto(p) {
   $('n-req').readOnly = true;
   $('n-titulo').readOnly = true;
   $('n-lugar').readOnly = Boolean(p.lugar); // la Planilla no siempre trae el lugar: ahí sí se escribe
-  $('n-quempin').textContent = 'Datos de la Planilla. El nombre sale así en el informe.';
+  $('n-de-lista').hidden = true;
+  $('n-elegido').hidden = false;
+  $('n-caja-req').hidden = true;
+  $('n-caja-titulo').hidden = true;
+  $('n-caja-lugar').hidden = Boolean(p.lugar);
+  $('n-e-req').textContent = p.req;
+  $('n-e-nombre').textContent = p.corto || p.titulo;
+  $('n-e-detalle').textContent = [p.corto ? p.titulo : '', p.lugar].filter(Boolean).join(' · ');
   $(p.lugar ? 'n-crear' : 'n-lugar').focus();
 }
 
@@ -504,6 +516,33 @@ $('n-buscar').addEventListener('keydown', (e) => {
 });
 $('n-a-mano').addEventListener('click', () => { soltarProyecto(false); $('n-req').focus(); });
 $('n-de-lista').addEventListener('click', () => soltarProyecto(true));
+$('n-cambiar').addEventListener('click', () => soltarProyecto(true));
+
+// ¿Desde dónde partes?: la pauta nace con sus tareas, sin tener que buscarlas después
+function opcionesInicio() {
+  const otras = pautas.filter((p) => p.contenido.grupos.length);
+  $('n-plantilla').replaceChildren(...PLANTILLAS.map((p) => el('option', { value: p.id }, p.nombre)));
+  $('n-copiar').replaceChildren(...otras.map((p) => el('option', { value: p.clave }, nombreDe(p))));
+  $('n-caja-copiar').hidden = !otras.length;
+  pintarInicio();
+}
+const inicio = () => $('f-nuevo').querySelector('[name="inicio"]:checked').value;
+function contenidoInicio() {
+  const como = inicio();
+  if (como === 'pegar') return { grupos: leerLista($('n-pegar').value) };
+  if (como === 'plantilla') return copiarContenido(PLANTILLAS.find((p) => p.id === $('n-plantilla').value));
+  if (como === 'copiar') return copiarContenido(pautas.find((p) => p.clave === $('n-copiar').value).contenido);
+  return { grupos: [] };
+}
+function pintarInicio() {
+  const como = inicio();
+  for (const c of ['plantilla', 'copiar', 'pegar']) $(`n-${c}`).hidden = c !== como;
+  const g = contenidoInicio().grupos;
+  const n = g.reduce((s, x) => s + x.tareas.length, 0);
+  $('n-cuenta').textContent = g.length ? `${g.length} ${g.length === 1 ? 'grupo' : 'grupos'}, ${n} ${n === 1 ? 'tarea' : 'tareas'}` : '';
+}
+for (const r of $('f-nuevo').querySelectorAll('[name="inicio"]')) r.addEventListener('change', pintarInicio);
+for (const c of ['plantilla', 'copiar', 'pegar']) $(`n-${c}`).addEventListener('input', pintarInicio);
 
 // Con el N° se completan nombre y lugar desde Quempin. No se pisa lo que la persona ya escribió.
 let puestos = {};
@@ -537,6 +576,9 @@ $('f-nuevo').addEventListener('submit', async (e) => {
   boton.disabled = true;
   try {
     const { pauta } = await pedir('POST', '/api/pautas', { titulo: $('n-titulo').value, lugar: $('n-lugar').value, req: $('n-req').value, contrato: $('n-contrato').checked });
+    const contenido = contenidoInicio();
+    // Ya está creada: si las tareas no se pudieron guardar se abre igual, y se agregan ahí
+    if (contenido.grupos.length) await pedir('PUT', rutaPauta(pauta.clave), { version: pauta.version, titulo: pauta.titulo, lugar: pauta.lugar, req: pauta.req || '', contenido }).catch((x) => { alert(`La pauta se creó, pero sin sus tareas. ${explicar(x)}`); });
     $('d-nuevo').close();
     location.hash = `#/p/${encodeURIComponent(pauta.clave)}`;
   } catch (x) { $('m-nuevo').textContent = explicar(x); } finally { boton.disabled = false; }
@@ -554,21 +596,24 @@ function abrirPauta(p) {
   $('p-error').textContent = '';
   const ciclo = Boolean(p.contrato);
   $('p-volver').href = ciclo ? `#/p/${encodeURIComponent(p.contrato.clave)}` : '#/';
-  $('p-volver').textContent = ciclo ? `← ${p.contrato.titulo}` : '← Proyectos';
+  $('p-volver').textContent = ciclo ? '← Contrato' : '← Proyectos';
   $('p-nombre-titulo').textContent = ciclo ? 'Ciclo' : p.esContrato ? 'Contrato' : 'Proyecto';
   $('p-caja-req').hidden = ciclo;
-  $('t-pauta').textContent = p.esContrato ? 'Programa' : 'Pauta';
-  $('t-informe').textContent = p.esContrato ? 'Datos del contrato' : 'Preinforme';
   $('t-ciclos').hidden = !p.esContrato;
   $('t-avance').hidden = p.esContrato;
-  pestana(p.esContrato && p.ciclos.length ? 'ciclos' : 'pauta');
-  if (p.esContrato) pintarCiclos();
+  $('t-terreno').hidden = p.esContrato;
+  $('panel-terreno').replaceChildren();
   filtro = '';
   avancePintado = null;
   errorRevision = null;
   pintarEditor();
-  pintarBarra();
   ver('pauta');
+  // Se abre donde hay algo que hacer
+  const etapa = etapaDe(p, resumenDe(p));
+  if (p.esContrato) { pintarCiclos(); pestana(p.ciclos.length ? 'ciclos' : 'pauta'); }
+  else if (etapa === 'por-revisar') { pestana('avance'); pintarAvance(); }
+  else pestana('pauta');
+  pintarBarra();
 }
 
 const conTareas = (p) => p.contenido.grupos.some((g) => g.tareas.length);
@@ -582,26 +627,52 @@ function faltaPublicar() {
   return ciclo ? porPublicar(ciclo) || llevarAlCiclo(enviado, actual.contenido, ciclo).cambio : !actual.ciclos.length;
 }
 
+// Las pestañas son los pasos del trabajo, y cada una dice en qué va
+function pintarPasos() {
+  const r = resumenDe(actual);
+  const n = (actual.esContrato ? actual.contenido.grupos : gruposDe(actual)).reduce((s, g) => s + g.tareas.length, 0);
+  const tareas = `${n} ${n === 1 ? 'tarea' : 'tareas'}`;
+  const faltan = r.total + r.noAplica - r.aprobadas;
+  const { entrega } = actual.avance;
+  const pasos = actual.esContrato ? [
+    ['pauta', 'Programa', tareas, false],
+    ['ciclos', 'Ciclos e informes', actual.ciclos.length ? `${actual.ciclos.length} ${actual.ciclos.length === 1 ? 'ciclo' : 'ciclos'}` : 'sin ciclos todavía', false],
+    ['informe', 'Datos del contrato', 'cliente y equipos', false],
+  ] : [
+    ['pauta', 'Pauta', tareas, Boolean(actual.publicada && n)],
+    ['terreno', 'Terreno', `${r.realizadas} de ${r.total} realizadas`, r.total > 0 && r.realizadas === r.total],
+    ['avance', 'Revisión', r.porRevisar ? `${r.porRevisar} por revisar` : r.porCorregir ? `${r.porCorregir} por corregir` : 'nada por revisar', n > 0 && !faltan],
+    ['informe', 'Informe', entrega ? 'entregado' : !n ? 'sin tareas' : faltan ? `${faltan === 1 ? 'falta 1 aprobación' : `faltan ${faltan} aprobaciones`}` : 'listo para armar', Boolean(entrega)],
+  ];
+  pasos.forEach(([id, nombre, detalle, hecho], i) => {
+    $(`t-${id}`).classList.toggle('hecho', hecho);
+    $(`t-${id}`).replaceChildren(el('i', { ariaHidden: 'true' }, hecho ? '✓' : String(i + 1)), el('span', {}, el('b', {}, nombre), el('small', {}, detalle)));
+  });
+  const cabeza = [actual.contrato ? actual.contrato.req : actual.req, actual.contrato ? `${actual.contrato.titulo} · ${actual.titulo}` : actual.titulo];
+  $('p-cabeza').replaceChildren(...(cabeza[0] ? [el('span', { className: 'n-ficha' }, cabeza[0]), ' '] : []), cabeza[1] || 'Sin nombre');
+}
+
 function pintarBarra(texto) {
+  pintarPasos();
   const etapa = etapaDe(actual, resumenDe(actual));
   const entregada = Boolean(actual.avance.entrega);
   $('p-estado').className = `chapa ${etapa}`;
   $('p-estado').textContent = ETAPA[etapa];
   // La modalidad se puede corregir mientras el proyecto no se haya usado.
-  $('p-modalidad').hidden = Boolean(actual.contrato || actual.publicada || (actual.ciclos && actual.ciclos.length) || actual.estado === 'cerrada');
+  $('p-modalidad').hidden = enPestana !== 'pauta' || Boolean(actual.contrato || actual.publicada || (actual.ciclos && actual.ciclos.length) || actual.estado === 'cerrada');
   $('p-modalidad').textContent = actual.esContrato ? 'Cambiar a trabajo único' : 'Cambiar a contrato por ciclos';
   $('p-guardar').textContent = actual.estado === 'cerrada' ? 'Guardar' : 'Guardar y publicar';
   $('p-guardado').textContent = texto || (cambios ? 'Cambios sin guardar'
     : actual.estado === 'publicada' && actual.sinPublicar ? 'Los celulares ven la versión anterior' : '');
   for (const id of ['p-titulo', 'p-lugar', 'p-req']) $(id).disabled = entregada;
   $('panel-pauta').inert = entregada; // lo entregado no se edita: primero se reabre el informe
-  $('p-guardar').hidden = entregada;
+  $('p-guardar').hidden = entregada || (enPestana !== 'pauta' && !cambios && !faltaPublicar());
   $('p-guardar').disabled = ocupado || (!cambios && !faltaPublicar());
   $('p-ciclo').hidden = actual.estado === 'cerrada' || !actual.esContrato;
   $('p-ciclo').disabled = ocupado;
   $('p-donde').textContent = dondeSeVe();
   $('p-donde').hidden = !$('p-donde').textContent;
-  $('p-cerrar').hidden = entregada || (!actual.publicada && !(actual.esContrato && actual.ciclos.length));
+  $('p-cerrar').hidden = enPestana !== 'pauta' || entregada || (!actual.publicada && !(actual.esContrato && actual.ciclos.length));
   $('p-cerrar').disabled = ocupado;
   const que = actual.esContrato ? 'contrato' : actual.contrato ? 'ciclo' : 'proyecto';
   $('p-cerrar').textContent = `${actual.estado === 'cerrada' ? 'Reabrir' : 'Cerrar'} ${que}`;
@@ -907,16 +978,18 @@ $('p-cerrar').addEventListener('click', () => {
 
 // ---------- Avance y fotos ----------
 
+let enPestana = 'pauta';
 function pestana(cual) {
-  for (const p of ['pauta', 'ciclos', 'avance', 'informe']) {
+  enPestana = cual;
+  $('p-ficha').hidden = cual !== 'pauta';
+  for (const p of ['pauta', 'ciclos', 'terreno', 'avance', 'informe']) {
     $(`t-${p}`).setAttribute('aria-selected', String(p === cual));
     $(`panel-${p}`).hidden = p !== cual;
   }
 }
-$('t-pauta').addEventListener('click', () => pestana('pauta'));
-$('t-ciclos').addEventListener('click', () => { pestana('ciclos'); pintarCiclos(); });
-$('t-avance').addEventListener('click', () => { pestana('avance'); pintarAvance(); });
-$('t-informe').addEventListener('click', () => { pestana('informe'); pintarInforme(); });
+for (const [cual, pintar] of [['pauta', () => {}], ['ciclos', () => pintarCiclos()], ['terreno', () => pintarTerreno()], ['avance', () => pintarAvance()], ['informe', () => pintarInforme()]]) {
+  $(`t-${cual}`).addEventListener('click', () => { pestana(cual); pintarBarra(); pintar(); });
+}
 
 const imagenes = new Map();
 function ponerImagen(img, id, chica) {
@@ -978,12 +1051,14 @@ async function revisar(tarea, estado, visto) {
   const llave = `${actual.clave} ${tarea}`;
   const comentario = (escritos.get(llave) || '').trim();
   errorRevision = null;
+  const sigue = estado === 'pendiente' ? null : siguienteRevision(tarea);
   if (estado === 'rechazada' && !comentario) {
     errorRevision = { tarea, texto: 'Escribe qué hay que corregir: el técnico lo ve en su celular.' };
   } else {
     try {
       await enviarEvento({ tipo: 'revision', tarea, estado, comentario: estado === 'pendiente' ? '' : comentario, visto });
       escritos.delete(llave);
+      if (sigue) tareaVista = sigue;
     } catch (x) {
       if (x.estado === 401) return;
       errorRevision = { tarea, texto: explicar(x) };
@@ -991,6 +1066,7 @@ async function revisar(tarea, estado, visto) {
   }
   await pintarAvance();
   if (errorRevision) $(`r-${tarea}`)?.focus();
+  else $(`l-${tareaVista}`)?.focus({ preventScroll: true });
 }
 
 function controles(t, a, todas) {
@@ -999,12 +1075,12 @@ function controles(t, a, todas) {
   const error = errorRevision && errorRevision.tarea === t.id ? el('div', { className: 'error' }, errorRevision.texto) : null;
   if (revision === 'aprobada' || revision === 'rechazada') {
     const despues = revision === 'aprobada' ? todas.filter((f) => f.recibida > a.revision.recibido).length : 0;
-    return el('div', {}, el('div', { className: 'nota-revision' }, `${revision === 'aprobada' ? 'Aprobada' : 'Rechazada'} por ${a.revision.por}${a.revision.comentario ? `: ${a.revision.comentario}` : ''}`),
+    return el('div', { className: 'decidir' }, el('div', { className: 'nota-revision' }, `${revision === 'aprobada' ? 'Aprobada' : 'Rechazada'} por ${a.revision.por}${a.revision.comentario ? `: ${a.revision.comentario}` : ''}`),
       despues ? el('div', { className: 'error' }, `${despues} ${despues === 1 ? 'foto llegó' : 'fotos llegaron'} después de aprobar.`) : null, error,
-      el('div', { className: 'revision' }, el('button', { type: 'button', textContent: 'Deshacer revisión', onclick: () => revisar(t.id, 'pendiente') })));
+      el('button', { type: 'button', textContent: 'Deshacer revisión', onclick: () => revisar(t.id, 'pendiente') }));
   }
   if (!revision && !todas.length) return error;
-  const comentario = el('input', { id: `r-${t.id}`, maxLength: 2000, value: escritos.get(llave) || '', placeholder: 'Comentario para el técnico (obligatorio si rechazas)', aria: `Comentario para ${t.nombre}` });
+  const comentario = el('textarea', { id: `r-${t.id}`, rows: 3, maxLength: 2000, value: escritos.get(llave) || '', placeholder: 'Obligatorio si pides corregir' });
   comentario.addEventListener('input', () => escritos.set(llave, comentario.value));
   const boton = (texto, clase, estado) => {
     const b = el('button', { type: 'button', className: clase, textContent: texto, onclick: () => {
@@ -1013,8 +1089,9 @@ function controles(t, a, todas) {
     } });
     return b;
   };
-  return el('div', {}, a.corregida ? el('div', { className: 'nota-revision' }, el('b', {}, 'Corregida por el técnico. '), `Se le pidió: ${a.corregida}`) : null, error,
-    el('div', { className: 'revision' }, comentario, boton('Aprobar', 'aprobar', 'aprobada'), boton('Rechazar', 'rechazar', 'rechazada')));
+  return el('div', { className: 'decidir' }, a.corregida ? el('div', { className: 'nota-revision' }, el('b', {}, 'Corregida por el técnico. '), `Se le pidió: ${a.corregida}`) : null,
+    el('label', {}, 'Comentario para el técnico', comentario), error,
+    boton(siguienteRevision(t.id) ? 'Aprobar y seguir' : 'Aprobar', 'principal', 'aprobada'), boton('Pedir corrección', '', 'rechazada'));
 }
 
 let avancePintado = null; // la pauta que ya está en pantalla: al actualizarla no parpadea
@@ -1395,10 +1472,39 @@ $('f-ciclo').addEventListener('submit', async (e) => {
   } catch (x) { $('m-ciclo').textContent = explicar(x); } finally { boton.disabled = false; }
 });
 
+// Revisión (maqueta A, elegida por Cristóbal el 2026-12-30): las tareas a la izquierda, las fotos al centro y la decisión
+// a la derecha. Al decidir se pasa sola a la siguiente por revisar.
+let tareaVista = null;
+let porRevisar = []; // ids, en el orden de la pauta
+function siguienteRevision(id) {
+  const otras = porRevisar.filter((x) => x !== id);
+  const k = porRevisar.indexOf(id);
+  return porRevisar.slice(k + 1)[0] || otras[0] || null;
+}
+const ORDEN_MOMENTO = ['antes', 'durante', 'despues'];
+const ordenFoto = (f) => { const k = ORDEN_MOMENTO.indexOf(f.momento); return k < 0 ? 3 : k; };
+
+function visor(t, todas, registro) {
+  const persona = (i) => (registro.personas && registro.personas[i]) || i;
+  const fotos = [...todas].sort((x, y) => ordenFoto(x) - ordenFoto(y) || x.tomada.localeCompare(y.tomada));
+  const dias = new Set(todas.map((f) => `${f.autor} ${f.visita}`));
+  const reportes = registro.eventos.filter((e) => e.tipo === 'reporte' && e.nota && dias.has(`${e.por} ${e.visita}`));
+  return el('section', { className: 'visor caja', aria: `Fotos de ${t.nombre}` },
+    fotos.length ? el('div', { className: `grandes${fotos.length === 1 ? ' una' : ''}` }, ...fotos.map((f) => {
+      const img = el('img', { alt: '' });
+      ponerImagen(img, f.id, false);
+      return el('button', { type: 'button', className: f.rechazo ? 'foto-rechazada' : '', aria: `Ver foto de ${persona(f.autor)}${f.momento ? `, ${MOMENTO[f.momento]}` : ''}`, onclick: () => abrirFoto(f) }, img,
+        f.momento || f.rechazo ? el('span', { className: 'momento' }, f.rechazo ? 'Rechazada' : MOMENTO[f.momento]) : null,
+        el('span', { className: 'pie-foto' }, [persona(f.autor), fechaCorta(f.visita), f.comentario].filter(Boolean).join(' · ')));
+    })) : el('p', { className: 'vacio' }, 'Sin fotos todavía.'),
+    t.indicaciones ? el('div', { className: 'nota' }, el('b', {}, 'Lo que pedía la pauta'), t.indicaciones) : null,
+    ...reportes.map((x) => el('div', { className: 'nota' }, el('b', {}, `Reporte de ${persona(x.por)}, ${fechaCorta(x.visita)}`), x.nota)));
+}
+
 async function pintarAvance() {
   const panel = $('panel-avance');
   const { clave } = actual;
-  if (avancePintado !== clave) panel.replaceChildren(el('p', { className: 'suave' }, 'Cargando…'));
+  if (avancePintado !== clave) { tareaVista = null; panel.replaceChildren(el('p', { className: 'suave' }, 'Cargando…')); }
   let registro;
   let pauta;
   try {
@@ -1410,51 +1516,106 @@ async function pintarAvance() {
   }
   if (!actual || actual.clave !== clave) return;
   avancePintado = clave;
+  pintarRevision(registro, pauta);
+}
+
+function pintarRevision(registro, pauta) {
+  const panel = $('panel-avance');
   const todosLosGrupos = gruposDe(pauta);
   const unidades = unidadesDe(pauta.contenido, pauta.avance.unidades);
   if (!unidades.some((u) => u.id === unidadVista)) unidadVista = '';
   const grupos = unidadVista ? todosLosGrupos.filter((g) => g.unidad && g.unidad.id === unidadVista) : todosLosGrupos;
   const avance = (id) => avanceTarea(pauta.avance, id);
   const r = resumir(grupos, avance);
-  const general = unidadVista ? resumir(todosLosGrupos, avance) : r;
   const cuantos = { '': r.total + r.noAplica, 'por-revisar': r.porRevisar, rechazada: r.porCorregir, aprobada: r.aprobadas };
   const conocidas = new Set(todosLosGrupos.flatMap((g) => g.tareas.map((t) => t.id)));
   const sueltas = registro.fotos.filter((f) => !conocidas.has(f.tarea));
-  const reportes = registro.eventos.filter((e) => e.tipo === 'reporte').reverse();
-  const fila = (t, numero) => {
-    const a = avance(t.id);
-    const revision = revisionDe(a);
-    const todas = registro.fotos.filter((f) => f.tarea === t.id);
-    return el('div', { className: 'fila-avance' },
-      el('div', {}, el('b', {}, numero), el('span', {}, t.nombre),
-        el('span', { className: `chapa ${revision || 'sin-marca'}` }, REVISION[revision] || (todas.length ? 'En curso' : 'Pendiente'))),
-      a.por && a.estado !== 'pendiente' ? el('div', { className: 'suave' }, `${a.estado === 'no-aplica' ? `No aplica: ${a.motivo}` : 'Realizada'} · ${a.por}`) : null,
-      a.fotos < t.fotosMin && a.estado === 'realizada' ? el('div', { className: 'error' }, `Tiene ${a.fotos} de ${t.fotosMin} fotos pedidas`) : null,
-      mosaico(todas), pauta.avance.entrega ? null : controles(t, a, todas));
-  };
+  const deTarea = (t) => registro.fotos.filter((f) => f.tarea === t.id);
+  const persona = (i) => (registro.personas && registro.personas[i]) || i;
+  porRevisar = grupos.flatMap((g) => g.tareas).filter((t) => revisionDe(avance(t.id)) === 'por-revisar').map((t) => t.id);
   const secciones = grupos.map((g) => [g, g.tareas.filter((t) => !filtro || revisionDe(avance(t.id)) === filtro)]).filter(([, ts]) => ts.length);
-  const selectorUnidad = unidades.length ? el('select', { onchange: () => { unidadVista = selectorUnidad.value; pintarAvance(); } }, el('option', { value: '' }, `Todas las unidades (${unidades.length})`),
+  const visibles = secciones.flatMap(([, ts]) => ts);
+  if (!visibles.some((t) => t.id === tareaVista)) tareaVista = (visibles.find((t) => porRevisar.includes(t.id)) || visibles[0] || { id: null }).id;
+  const chapa = (t) => { const v = revisionDe(avance(t.id)); return el('span', { className: `chapa ${v || 'sin-marca'}` }, REVISION[v] || (deTarea(t).length ? 'En curso' : 'Pendiente')); };
+  const abrir = (id) => {
+    tareaVista = id;
+    errorRevision = null;
+    pintarRevision(registro, pauta);
+    $(`l-${id}`)?.focus({ preventScroll: true });
+    if (matchMedia('(max-width: 760px)').matches) panel.scrollIntoView();
+  };
+  const lista = el('nav', { className: 'lista-tareas caja', aria: 'Tareas' }, ...secciones.flatMap(([g, ts]) => [el('p', { className: 'rotulo' }, g.unidad ? `${g.unidad.codigo} · ${g.nombre}` : g.corto),
+    ...ts.map((t) => {
+      const b = el('button', { type: 'button', id: `l-${t.id}`, onclick: () => abrir(t.id) }, el('span', {}, `${t.numero} ${t.nombre}`), chapa(t));
+      if (t.id === tareaVista) b.setAttribute('aria-current', 'true');
+      return b;
+    })]));
+  const t = visibles.find((x) => x.id === tareaVista);
+  // La unidad la identifica el técnico; aquí se corrige, hasta entregar el informe
+  const unidad = t && grupos.find((g) => g.tareas.includes(t)).unidad;
+  const cajaUnidad = (u) => {
+    const iguales = u.nombre && unidades.some((x) => x.id !== u.id && x.equipo === u.equipo && x.nombre.toLowerCase() === u.nombre.toLowerCase());
+    const error = el('span', { className: 'error' }, iguales ? 'Hay otra unidad con el mismo identificador.' : '');
+    const nombre = el('input', { maxLength: 80, value: u.nombre, placeholder: 'El técnico aún no la identifica', disabled: Boolean(pauta.avance.entrega), onchange: async () => {
+      if (!nombre.value.trim()) { nombre.value = u.nombre; return; }
+      try { await enviarEvento({ tipo: 'unidad', unidad: u.id, nombre: nombre.value.trim() }); await pintarAvance(); } catch (x) { error.textContent = explicar(x); }
+    } });
+    return el('label', {}, `Unidad ${u.codigo} · ${u.nombreEquipo}`, nombre, error);
+  };
+  let decision = null;
+  if (t) {
+    const a = avance(t.id);
+    const todas = deTarea(t);
+    const quien = a.por && a.estado !== 'pendiente' ? persona(a.por) : '';
+    const queda = porRevisar.indexOf(t.id);
+    decision = el('aside', { className: 'decision caja', aria: 'Decisión' }, el('h2', {}, `${t.numero} ${t.nombre}`),
+      unidad ? cajaUnidad(unidad) : null,
+      el('dl', {}, el('dt', {}, 'Fotos'), el('dd', { className: a.fotos < t.fotosMin && a.estado === 'realizada' ? 'error' : '' }, `${a.fotos}, se ${t.fotosMin === 1 ? 'pedía' : 'pedían'} ${t.fotosMin}`),
+        ...(quien ? [el('dt', {}, a.estado === 'no-aplica' ? 'No aplica, según' : 'La hizo'), el('dd', {}, quien)] : []),
+        ...(a.estado === 'no-aplica' && a.motivo ? [el('dt', {}, 'Motivo'), el('dd', {}, a.motivo)] : [])),
+      pauta.avance.entrega ? null : controles(t, a, todas) || el('p', { className: 'suave' }, 'La tienen los técnicos.'),
+      queda >= 0 ? el('p', { className: 'suave' }, `Tarea ${queda + 1} de ${porRevisar.length} por revisar`) : null);
+  }
+  const selectorUnidad = unidades.length ? el('select', { aria: 'Unidad', onchange: () => { unidadVista = selectorUnidad.value; tareaVista = null; pintarRevision(registro, pauta); } }, el('option', { value: '' }, `Todas las unidades (${unidades.length})`),
     ...unidades.map((u) => {
       const x = resumir(todosLosGrupos.filter((g) => g.unidad && g.unidad.id === u.id), avance);
       return el('option', { value: u.id }, `${u.codigo} · ${u.etiqueta} · ${x.realizadas} de ${x.total}${x.porRevisar ? ` · ${x.porRevisar} por revisar` : ''}`);
     })) : null;
-  if (selectorUnidad) { selectorUnidad.value = unidadVista; selectorUnidad.setAttribute('aria-label', 'Unidad'); }
-  const vistas = new Set();
-  const cabezaUnidad = (u) => {
-    if (!u || vistas.has(u.id)) return [];
-    vistas.add(u.id);
-    const iguales = u.nombre && unidades.some((x) => x.id !== u.id && x.equipo === u.equipo && x.nombre.toLowerCase() === u.nombre.toLowerCase());
-    const error = el('span', { className: 'error' }, iguales ? 'Hay otra unidad con el mismo identificador.' : '');
-    const nombre = el('input', { className: 'nombre-unidad', maxLength: 80, value: u.nombre, placeholder: 'El técnico aún no la identifica', aria: `Identificador de la unidad ${u.codigo}`, disabled: Boolean(pauta.avance.entrega), onchange: async () => {
-      if (!nombre.value.trim()) { nombre.value = u.nombre; return; }
-      try { await enviarEvento({ tipo: 'unidad', unidad: u.id, nombre: nombre.value.trim() }); await pintarAvance(); } catch (x) { error.textContent = explicar(x); }
-    } });
-    return [el('div', { className: 'unidades' }, el('b', {}, `${u.codigo} · ${u.nombreEquipo}`), nombre, error)];
-  };
+  if (selectorUnidad) selectorUnidad.value = unidadVista;
+  const antes = panel.querySelector('.lista-tareas')?.scrollTop || 0;
   panel.replaceChildren(...[
-    el('p', {}, el('b', {}, `${general.realizadas} de ${general.total} ítems realizados (${general.porcentaje} %)`),
-      ` · ${registro.fotos.length} ${registro.fotos.length === 1 ? 'foto' : 'fotos'}`, general.faltanFotos ? ` · ${general.faltanFotos} realizados con menos fotos de las pedidas` : ''),
-    pauta.avance.entrega ? el('p', { className: 'reporte' }, 'El informe ya se entregó: la revisión queda fija. Para cambiarla, reábrelo en «Preinforme».') : null,
+    pauta.avance.entrega ? el('p', { className: 'reporte' }, 'El informe ya se entregó: la revisión queda fija. Para cambiarla, reábrelo en «Informe».') : null,
+    el('div', { className: 'barra-revision' }, ...FILTROS.map(([f, nombre]) => {
+      const b = el('button', { type: 'button', textContent: `${nombre} (${cuantos[f]})`, onclick: () => { filtro = f; tareaVista = null; pintarRevision(registro, pauta); } });
+      b.setAttribute('aria-pressed', String(f === filtro));
+      return b;
+    }), selectorUnidad, el('span', { className: 'empuja' }), el('button', { type: 'button', textContent: 'Actualizar', onclick: () => { errorRevision = null; pintarAvance(); } })),
+    t ? el('div', { className: 'revisar' }, lista, visor(t, deTarea(t), registro), decision) : el('p', { className: 'vacio' }, 'No hay tareas en este estado.'),
+    ...(sueltas.length && !filtro && !unidadVista ? [el('h3', {}, 'Fotos sin tarea'), mosaico(sueltas)] : []),
+  ].filter(Boolean));
+  const nueva = panel.querySelector('.lista-tareas');
+  if (nueva) nueva.scrollTop = antes;
+}
+
+// Lo que pasó en obra: cuánto va y el reporte de cada jornada.
+async function pintarTerreno() {
+  const panel = $('panel-terreno');
+  const { clave } = actual;
+  if (!panel.childElementCount) panel.replaceChildren(el('p', { className: 'suave' }, 'Cargando…'));
+  let registro;
+  let pauta;
+  try {
+    [registro, pauta] = await pedirAvance(clave);
+  } catch (x) {
+    panel.replaceChildren(el('p', { className: 'error' }, explicar(x)));
+    return;
+  }
+  if (!actual || actual.clave !== clave) return;
+  const r = resumenDe(pauta);
+  const reportes = registro.eventos.filter((e) => e.tipo === 'reporte').reverse();
+  panel.replaceChildren(
+    el('p', {}, el('b', {}, `${r.realizadas} de ${r.total} tareas realizadas (${r.porcentaje} %)`),
+      ` · ${registro.fotos.length} ${registro.fotos.length === 1 ? 'foto' : 'fotos'}`, r.faltanFotos ? ` · ${r.faltanFotos} con menos fotos de las pedidas` : ''),
     el('h3', {}, 'Reportes de cada jornada'),
     ...(reportes.length ? reportes.map((x) => {
       const deEseDia = registro.fotos.filter((f) => f.visita === x.visita && f.autor === x.por);
@@ -1462,18 +1623,26 @@ async function pintarAvance() {
       return el('div', { className: 'reporte' }, el('b', {}, `${fechaCorta(x.visita)} · ${(registro.personas && registro.personas[x.por]) || x.por}`),
         ` · ${deEseDia.length} ${deEseDia.length === 1 ? 'foto' : 'fotos'}`, despues ? ` (${despues} ${despues === 1 ? 'llegó' : 'llegaron'} después del reporte)` : '',
         x.nota ? el('p', {}, x.nota) : null);
-    }) : [el('p', { className: 'suave' }, 'Todavía no llega ningún reporte.')]),
-    el('h3', {}, 'Partidas'),
-    el('div', { className: 'barra-revision' }, ...FILTROS.map(([f, nombre]) => {
-      const b = el('button', { type: 'button', textContent: `${nombre} (${cuantos[f]})`, onclick: () => { filtro = f; pintarAvance(); } });
-      b.setAttribute('aria-pressed', String(f === filtro));
-      return b;
-    }), selectorUnidad, el('span', { className: 'empuja' }), el('button', { type: 'button', textContent: 'Actualizar', onclick: () => { errorRevision = null; pintarAvance(); } })),
-    ...(secciones.length ? secciones.flatMap(([g, ts]) => [...cabezaUnidad(g.unidad), el('h3', {}, `${g.numero} ${g.corto}`), ...ts.map((t) => fila(t, t.numero))])
-      : [el('p', { className: 'vacio' }, 'No hay partidas en este estado.')]),
-    ...(sueltas.length && !filtro && !unidadVista ? [el('h3', {}, 'Fotos sin ítem'), mosaico(sueltas)] : []),
-  ].filter(Boolean));
+    }) : [el('p', { className: 'suave' }, 'Todavía no llega ningún reporte.')]));
 }
+
+// ---------- Integrada en el Portal (2026-12-30, docs/ingreso-portal.md) ----------
+// Dentro del Portal la oficina no muestra su cabecera y usa los colores y el tema del Portal. Solo si el Portal contesta:
+// en otro marco, o con un Portal anterior, se ve como siempre.
+const alPortal = (que) => { if (window.parent !== window) for (const p of PORTALES) window.parent.postMessage({ tipo: 'quempin-marco', ...que }, p); };
+window.addEventListener('message', (e) => {
+  if (!PORTALES.includes(e.origin) || e.source !== window.parent || !e.data || e.data.tipo !== 'quempin-marco' || !['dark', 'light'].includes(e.data.tema)) return;
+  document.documentElement.classList.add('integrada');
+  document.documentElement.dataset.tema = e.data.tema;
+  $('pie-lista').append($('respaldo'));
+});
+alPortal({ que: 'hola' });
+// Con una ventana abierta, el Portal oscurece también lo que rodea al marco
+let velo = false;
+new MutationObserver(() => {
+  const abierto = Boolean(document.querySelector('dialog[open]'));
+  if (abierto !== velo) { velo = abierto; alPortal({ que: 'velo', abierto }); }
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
 
 if (sesion && new Date(sesion.vence) <= new Date()) sesion = null;
 if (enPortal || !sesion) ingresar(); // en el Portal, aunque haya sesión: puede ser de otra persona
