@@ -5,6 +5,7 @@
 // Las tareas de un ciclo conservan el id del programa: así se sabe cuándo se hizo cada una por última vez.
 
 import { respuesta, leerJson } from './http.js';
+import { esFecha, lunesDe, mesDeSemana } from '../../app/oficina/calendario.js';
 
 const MES = /^20\d{2}-(0[1-9]|1[0-2])$/;
 
@@ -35,6 +36,9 @@ export async function crearCiclo(req, env, contrato, persona) {
   if (contrato.estado === 'cerrada') return mal({ error: 'contrato-cerrado' }, 409);
   const d = (await leerJson(req)) || {};
   const nombre = typeof d.nombre === 'string' ? d.nombre.trim().replace(/\s+/g, ' ').slice(0, 200) : '';
+  // Con semana, el mes sale de ella; una oficina anterior al calendario manda solo el mes.
+  const semana = esFecha(d.semana) ? lunesDe(d.semana) : null;
+  if (semana) d.mes = mesDeSemana(semana);
   const errores = [];
   if (!nombre) errores.push('nombre-ciclo');
   if (!MES.test(d.mes || '')) errores.push('mes');
@@ -53,7 +57,7 @@ export async function crearCiclo(req, env, contrato, persona) {
   const r = await env.DB.prepare(`INSERT INTO pautas (clave, req, titulo, lugar, estado, version, contenido, creado, creado_por, modificado, modificado_por)
     SELECT ?1, NULL, ?2, ?3, 'borrador', 1, ?4, ?5, ?6, ?5, ?6
      WHERE NOT EXISTS (SELECT 1 FROM ciclos c JOIN pautas p ON p.clave = c.clave WHERE c.contrato = ?7 AND p.titulo = ?2 AND p.clave NOT IN (SELECT clave FROM eliminadas))`)
-    .bind(clave, nombre, contrato.lugar, JSON.stringify(equipos.length ? { grupos, equipos } : { grupos }), ahora, persona.iniciales, contrato.clave).run();
+    .bind(clave, nombre, contrato.lugar, JSON.stringify({ grupos, ...(equipos.length ? { equipos } : {}), ...(semana ? { semana } : {}) }), ahora, persona.iniciales, contrato.clave).run();
   if (!r.meta.changes) return mal({ error: 'ciclo-repetido' }, 409);
   await env.DB.prepare('INSERT INTO ciclos (clave, contrato, mes) VALUES (?, ?, ?)').bind(clave, contrato.clave, d.mes).run();
   return { clave };

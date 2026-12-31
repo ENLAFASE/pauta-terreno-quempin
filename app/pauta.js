@@ -155,6 +155,13 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 export const nombreMes = (mes) => `${MESES[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
 export const enMeses = (mes) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7));
 
+// La tarea en un ciclo: con varias unidades, una por unidad. Vacío si el ciclo no la incluye.
+export function idsEnCiclo(c, id) {
+  const x = c.contenido.grupos.find((y) => y.tareas.some((z) => z.id === id));
+  const e = x && x.equipo && (c.contenido.equipos || []).find((y) => y.id === x.equipo);
+  return x ? Array.from({ length: e ? e.unidades : 1 }, (_, k) => idEnUnidad(id, k + 1)) : [];
+}
+
 // Qué tareas del programa corresponden a un ciclo de ese mes. Es una propuesta: la decide el ingeniero.
 // Una tarea que quedó sin hacer en un ciclo ya cerrado vuelve a tocar en el siguiente.
 export function tareasQueTocan(grupos, ciclos, mes) {
@@ -163,15 +170,11 @@ export function tareasQueTocan(grupos, ciclos, mes) {
     for (const t of g.tareas) {
       const cada = t.cada ?? g.cada ?? 0;
       // Con varias unidades, está hecha cuando se hizo en todas.
-      const enCiclo = (c) => {
-        const x = c.contenido.grupos.find((y) => y.tareas.some((z) => z.id === t.id));
-        const e = x && x.equipo && (c.contenido.equipos || []).find((y) => y.id === x.equipo);
-        return x ? Array.from({ length: e ? e.unidades : 1 }, (_, k) => idEnUnidad(t.id, k + 1)) : [];
-      };
+      const enCiclo = (c) => idsEnCiclo(c, t.id);
       const hechas = ciclos.filter((c) => c.mes <= mes && enCiclo(c).length
         && (c.estado !== 'cerrada' || enCiclo(c).every((id) => avanceTarea(c.avance, id).estado !== 'pendiente'))).map((c) => c.mes).sort();
       const ultimo = hechas.at(-1) || null;
-      r.set(t.id, { cada, ultimo, toca: !cada || !ultimo || enMeses(mes) - enMeses(ultimo) >= cada });
+      r.set(t.id, { cada, ultimo, toca: !cada || typeof cada === 'string' || !ultimo || enMeses(mes) - enMeses(ultimo) >= cada });
     }
   }
   return r;

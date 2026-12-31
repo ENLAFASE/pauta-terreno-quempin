@@ -5,6 +5,7 @@ import { respuesta, leerJson } from './http.js';
 import { borrarArchivo } from './graph.js';
 import { esContrato, contratoDe, marcarContrato, cambiarModalidad, crearCiclo, eventoEntrega, entregaDe, historialDe } from './ciclos.js';
 import { expandir, MAX_UNIDADES } from '../../app/pauta.js';
+import { esFecha, lunesDe, mesDeSemana, normalizarPlan } from '../../app/oficina/calendario.js';
 import { VIGENTE, pautaVigente, estaEliminada, listarEliminadas, eliminarPauta, recuperarPauta } from './eliminadas.js';
 import { rutaFichas, leerFichaDe, traerFicha } from './fichas.js';
 
@@ -17,7 +18,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 const REQ = /^[0-9A-Za-z-]{1,20}$/;
 const MOMENTOS_FOTO = ['', 'antes', 'durante', 'despues', 'otro'];
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
-const CADA = [0, 1, 2, 3, 4, 6, 12, 24]; // meses entre una vez y otra; 0 = en todos los ciclos
+const CADA = [0, 1, 2, 3, 4, 6, 12, 24, 's1', 's2']; // meses entre una vez y otra, o semanas (s1, s2); 0 = en todos los ciclos
 const MAX_GRUPOS = 60;
 const MAX_TAREAS = 500;
 const MAX_REPETIDAS = 2000; // contando cada unidad
@@ -68,6 +69,10 @@ export function normalizarContenido(c) {
   // Sin varias unidades, el contenido queda igual que siempre.
   const usados = equipos.filter((e) => grupos.some((g) => g.equipo === e.id));
   const contenido = usados.length ? { grupos, equipos: usados } : { grupos };
+  // Del calendario (app/oficina/calendario.js): lo decidido en un contrato y la semana de un ciclo.
+  const plan = normalizarPlan(c.plan);
+  if (plan) contenido.plan = plan;
+  if (esFecha(c.semana)) contenido.semana = lunesDe(c.semana);
   if (!errores.length && tareasDe(contenido).length > MAX_REPETIDAS) errores.push('tareas');
   return { contenido, errores: [...new Set(errores)] };
 }
@@ -402,14 +407,14 @@ async function conInforme(env, filtro = '1 = 1', ...valores) {
   }));
 }
 
-const listarPautas = async (env) => respuesta({ pautas: await conInforme(env), eliminadas: await listarEliminadas(env) });
+const listarPautas = async (env) => respuesta({ calendario: true, pautas: await conInforme(env), eliminadas: await listarEliminadas(env) });
 
 async function leerPauta(env, clave) {
   const [p] = await conInforme(env, 'p.clave = ?', clave);
   if (!p) return respuesta({ error: 'proyecto' }, 404);
   const ciclos = p.esContrato ? await conInforme(env, 'c.contrato = ?', clave) : undefined;
   const historial = p.contrato ? await historialDe(env, p.contrato.clave) : undefined;
-  return respuesta({ pauta: { ...p, ciclos, historial, ficha: await leerFichaDe(env, p) } });
+  return respuesta({ calendario: true, pauta: { ...p, ciclos, historial, ficha: await leerFichaDe(env, p) } });
 }
 
 function leerFicha(d) {
@@ -482,6 +487,8 @@ async function guardarPauta(req, env, clave, persona) {
       WHERE clave = ? AND version = ?`,
   ).bind(ficha.req, ficha.titulo, ficha.lugar, JSON.stringify(c.contenido), new Date().toISOString(), persona.iniciales, clave, d.version).run();
   if (!r.meta.changes) return respuesta({ error: 'version' }, 409); // otra persona guardó entremedio
+  // Un ciclo que cambia de semana puede cambiar de mes.
+  if (c.contenido.semana) await env.DB.prepare('UPDATE ciclos SET mes = ? WHERE clave = ?').bind(mesDeSemana(c.contenido.semana), clave).run();
   if (ficha.req && ficha.req !== p.req) await traerFicha(env, clave, ficha.req);
   return leerPauta(env, clave);
 }

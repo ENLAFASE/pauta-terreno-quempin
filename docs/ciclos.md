@@ -29,6 +29,20 @@
 - El ciclo hereda los datos del contrato (cliente, tipo de informe, alcance). El N° Doc., la fecha, las observaciones y la factura son suyos.
 - La modalidad se puede corregir mientras no haya ciclos, fotos ni una versión publicada.
 
+## Calendario
+
+(2026-12-31, pedido de Cristóbal) En «Proyectos», el botón «Calendario» muestra las visitas de todos los contratos, o de uno. Las propuestas no se guardan: `app/oficina/calendario.js` las calcula cada vez.
+
+- **De dónde salen:** del «Inicio del programa» y de cada cuánto se hace cada tarea. Con inicio el 10 de marzo, lo semestral se propone para la semana del 10 de septiembre. Sin fecha de inicio, vale el primer ciclo o, si no hay, el día en que se creó el contrato. También hay frecuencia semanal y cada 2 semanas (`'s1'` y `'s2'`).
+- **La semana** parte el lunes y pertenece al mes en que cae su jueves.
+- **Un ciclo en su semana propuesta no mueve nada.** Si se hace en otra, las siguientes se cuentan desde ella. Cerrado sin hacer la tarea, no cuenta.
+- **Atrasadas:** lo que pasó sin ciclo aparece arriba una sola vez, aunque se haya saltado varias.
+- **Cambiar una semana:** se arrastra la tarjeta o se abre. El cambio vale solo esa vez, o también para las siguientes. También se puede omitir o volver a la propuesta, para todas las tareas de la visita o para algunas. Un ciclo ya creado también se mueve, si no está entregado ni cerrado.
+- **Un ciclo no se crea solo:** la propuesta espera a que alguien elija «Crear ciclo». Un contrato que parte en una semana futura no crea su primer ciclo al guardar.
+- Cambiar el inicio, o la frecuencia de una tarea, borra sus semanas cambiadas a mano.
+- **En la base** no hay tablas nuevas. Lo cambiado a mano va en el contenido del contrato (`plan`) y la semana de un ciclo, en el suyo (`semana`). Con un servicio anterior el calendario se ve, por mes, pero no deja cambiar semanas ni usar frecuencias por semana.
+- **Por definir:** lo mensual y lo quincenal pueden caer en semanas seguidas y no en la misma visita. Se juntan a mano.
+
 ## Equipos e historial de mantenimiento
 
 - Los equipos se escriben una vez, en «Datos del contrato», uno por línea: `M1 = Marmita 1, marca y modelo`. Sin código, la oficina asigna uno (E1, E2…).

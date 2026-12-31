@@ -50,6 +50,7 @@
     <section id="v-lista" hidden>
       <div class="titulo-fila">
         <h1>Proyectos</h1>
+        <nav class="vistas" aria-label="Vistas de Terreno"><a href="#/" aria-current="page">Proyectos</a><a href="#/calendario">Calendario</a></nav>
         <input id="buscar" type="search" placeholder="Buscar por nombre, lugar o N°" aria-label="Buscar proyecto">
         <button id="nuevo" class="principal" type="button">Nueva pauta</button>
       </div>
@@ -61,6 +62,25 @@
       </div>
       <p id="sin-filas" class="vacio" hidden></p>
       <div id="pie-lista"><button id="ver-eliminados" class="enlace" type="button" hidden></button></div>
+    </section>
+
+    <section id="v-calendario" hidden>
+      <div class="titulo-fila">
+        <h1>Calendario</h1>
+        <nav class="vistas" aria-label="Vistas de Terreno"><a href="#/">Proyectos</a><a href="#/calendario" aria-current="page">Calendario</a></nav>
+        <select id="cal-contrato" aria-label="Contrato"></select>
+      </div>
+      <div class="caja cal-anio">
+        <div class="cal-cabeza"><button id="cal-antes" type="button" aria-label="Año anterior">‹</button><b id="cal-anio" aria-live="polite"></b><button id="cal-despues" type="button" aria-label="Año siguiente">›</button><button id="cal-hoy" type="button">Hoy</button></div>
+        <div id="cal-meses"></div>
+      </div>
+      <div id="cal-atrasadas" class="caja" hidden></div>
+      <div class="caja">
+        <h2 id="cal-titulo"></h2>
+        <div id="cal-semanas"></div>
+        <p id="cal-vacio" class="vacio" hidden>Todavía no hay visitas que proponer. Abre un contrato y define cada cuánto se hace cada tarea.</p>
+        <p id="cal-ayuda" class="suave"></p>
+      </div>
     </section>
 
     <section id="v-pauta" hidden>
@@ -111,6 +131,7 @@
                 <button id="pr-unidades" type="button">Varias unidades iguales</button>
               </div>
             </div>
+            <div id="pr-inicio-caja" class="inicio-programa"><label for="pr-inicio">Inicio del programa</label><input id="pr-inicio" type="date" min="2020-01-01" max="2090-12-31"><span class="suave">Desde aquí se proponen las semanas.</span><a id="pr-calendario" href="#/calendario">Ver calendario</a></div>
             <div id="pr-lista"></div>
             <button id="pr-grupo-pie" class="enlace" type="button">+ Agregar grupo</button>
           </section>
@@ -206,11 +227,12 @@
       <h2 id="y-titulo">Crear ciclo</h2>
       <fieldset class="opciones-n">
         <legend>¿Qué visita es?</legend>
-        <label><input id="y-programada" type="radio" name="visita" checked> <span><b>Mantención programada</b><small>Las tareas que tocan ese mes</small></span></label>
+        <label><input id="y-programada" type="radio" name="visita" checked> <span><b>Mantención programada</b><small>Las tareas que tocan en esa fecha</small></span></label>
         <label><input id="y-correctiva" type="radio" name="visita"> <span><b>Visita correctiva</b><small>Una falla o algo fuera del programa</small></span></label>
       </fieldset>
       <div class="dos">
-        <label>Mes <select id="y-mes" required></select></label>
+        <label id="y-caja-mes">Mes <select id="y-mes" required></select></label>
+        <label id="y-caja-semana">Semana del ciclo <input id="y-semana" type="date" min="2020-01-01" max="2090-12-31" required><small id="y-cual" class="suave"></small></label>
         <label>Nombre <input id="y-nombre" maxlength="200" required></label>
       </div>
       <div id="y-tareas"></div>
@@ -218,6 +240,23 @@
       <p id="y-cuenta" class="suave" role="status"></p>
       <p id="m-ciclo" class="error" role="alert"></p>
       <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="y-borrador">Guardar como borrador</button><button id="y-publicar" class="principal">Crear y publicar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="d-visita">
+    <form id="f-visita">
+      <h2 id="vi-titulo"></h2>
+      <p id="vi-detalle" class="suave"></p>
+      <fieldset id="vi-caja-tareas"><legend>Tareas</legend><div id="vi-tareas"></div></fieldset>
+      <div id="vi-mover">
+        <label>Hacerla la semana del <input id="vi-semana" type="date" min="2020-01-01" max="2090-12-31" required><small id="vi-cual" class="suave" role="status"></small></label>
+        <fieldset id="vi-siguientes"><legend>Este cambio vale para</legend>
+          <label class="casilla"><input id="vi-una" type="radio" name="alcance" value="una"><span>Solo esta vez</span></label>
+          <label class="casilla"><input id="vi-todas" type="radio" name="alcance" value="todas"><span>Esta y las siguientes: se cuentan desde la nueva semana</span></label>
+        </fieldset>
+      </div>
+      <p id="vi-error" class="error" role="alert"></p>
+      <div class="acciones"><button id="vi-omitir" class="enlace" type="button">Omitir esta vez</button><button id="vi-volver" class="enlace" type="button">Volver a la propuesta</button><button type="button" data-cerrar>Cancelar</button><button id="vi-guardar">Cambiar semana</button><button id="vi-crear" class="principal" type="button">Crear ciclo</button><a id="vi-abrir" class="boton">Abrir ciclo</a></div>
     </form>
   </dialog>
 

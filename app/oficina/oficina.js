@@ -11,13 +11,17 @@ import {
 import { PLANTILLAS } from './plantillas.js';
 import { cadaComun, cadaDe, cicloEnCurso, correrGrupo, correrTarea, heredarCada, llevarAlCiclo, moverTarea, nombreLibre, ponerCada, proximoCiclo,
   sinFrecuencia, sumarMeses } from './programa.js';
+import { inicioDe, lunesDe, mesDeSemana, proponer, semanaDeCiclo, sumarDias, tocanEnSemana, visitasDe } from './calendario.js';
+import { montarCalendario, textoSemana } from './vista-calendario.js';
 import { armarInforme, textoPartidas, crearDocx, datosDeFicha, CAMPOS_FICHA, CAMPOS_INFORME, TIPOS_INFORME, TIPOS_MANTENIMIENTO,
   ESTADOS_EQUIPO, leerEquipos, escribirEquipos, historialHasta, nombreArchivo } from './informe.js';
 
 const $ = (id) => document.getElementById(id);
 // La clase es la etapa: ver etapaDe() en pauta.js.
 const ETAPA = { borrador: 'Borrador', terreno: 'En terreno', 'por-revisar': 'Por revisar', lista: 'Lista para informe', entregada: 'Entregada, sin factura', facturada: 'Facturada', cerrada: 'Cerrada', contrato: 'Mantención programada', 'contrato-cerrado': 'Programa cerrado' };
-const NOMBRE_CADA = { 0: 'En todos los ciclos', 1: 'Mensual', 2: 'Cada 2 meses', 3: 'Trimestral', 4: 'Cada 4 meses', 6: 'Semestral', 12: 'Anual', 24: 'Cada 2 años' };
+const NOMBRE_CADA = { 0: 'En todos los ciclos', 1: 'Mensual', 2: 'Cada 2 meses', 3: 'Trimestral', 4: 'Cada 4 meses', 6: 'Semestral', 12: 'Anual', 24: 'Cada 2 años', s1: 'Semanal', s2: 'Cada 2 semanas' };
+const aCada = (v) => (/^s/.test(v) ? v : Number(v)); // las de semanas son texto
+const frecuencias = () => Object.entries(NOMBRE_CADA).filter(([v]) => conCalendario || !/^s/.test(v));
 const REVISION = { aprobada: 'Aprobada', rechazada: 'Por corregir', 'por-revisar': 'Por revisar' };
 const MOMENTO = { antes: 'Antes', durante: 'Durante', despues: 'Después', otro: 'Otro' };
 
@@ -25,6 +29,8 @@ let sesion = leerSesion();
 let pautas = [];
 let eliminadas = []; // las que se pueden recuperar
 let puedeEliminar = false; // un servicio anterior a «Eliminar» no manda la lista de eliminadas: la opción no se muestra
+let conCalendario = false; // un servicio anterior no guarda semanas ni frecuencias por semana
+let cicloPendiente = null; // desde el calendario: el contrato y la semana del ciclo por crear
 let actual = null; // la pauta abierta, con los cambios sin guardar
 let enviado = null; // de un contrato: el programa que ya se llevó a su ciclo
 let cambios = false;
@@ -104,8 +110,8 @@ function explicar(e) {
 }
 
 function ver(vista) {
-  for (const v of ['ingreso', 'portal', 'clave', 'lista', 'pauta']) $(`v-${v}`).hidden = v !== vista;
-  const dentro = vista === 'lista' || vista === 'pauta';
+  for (const v of ['ingreso', 'portal', 'clave', 'lista', 'calendario', 'pauta']) $(`v-${v}`).hidden = v !== vista;
+  const dentro = vista === 'lista' || vista === 'calendario' || vista === 'pauta';
   $('salir').hidden = !dentro || enPortal; // dentro del Portal se sale desde el Portal
   $('respaldo').hidden = !dentro || sesion.persona.rol !== 'administrador';
   $('quien').textContent = dentro ? sesion.persona.nombre : '';
@@ -226,16 +232,26 @@ async function abrirRuta() {
   const m = /^#\/p\/(.+)$/.exec(location.hash);
   try {
     if (m) {
-      const { pauta } = await pedir('GET', `/api/pautas/${encodeURIComponent(decodeURIComponent(m[1]))}`);
+      const { pauta, calendario: hay } = await pedir('GET', `/api/pautas/${encodeURIComponent(decodeURIComponent(m[1]))}`);
+      conCalendario = hay === true;
       abrirPauta(pauta);
+      if (cicloPendiente && cicloPendiente.clave === pauta.clave) abrirCicloNuevo(false, cicloPendiente.semana);
+      cicloPendiente = null;
     } else {
       actual = null;
       const lista = await pedir('GET', '/api/pautas');
       pautas = lista.pautas;
+      conCalendario = lista.calendario === true;
       puedeEliminar = Array.isArray(lista.eliminadas);
       eliminadas = lista.eliminadas || [];
       $('mf-eliminar').hidden = !puedeEliminar;
       if (!enEjecucion.length) traerEnEjecucion(); // sin esperar: la lista ya está al abrir «Nueva pauta»
+      const cal = /^#\/calendario(?:\/(.+))?$/.exec(location.hash);
+      if (cal) {
+        calendario.mostrar(lista, cal[1] && decodeURIComponent(cal[1]));
+        ver('calendario');
+        return;
+      }
       pintarLista();
       ver('lista');
       // El (+) del Portal abre la oficina en «#/nuevo»: el formulario sale de inmediato
@@ -264,6 +280,14 @@ window.addEventListener('beforeunload', (e) => { if (cambios) e.preventDefault()
 
 for (const b of document.querySelectorAll('[data-cerrar]')) b.addEventListener('click', () => b.closest('dialog').close());
 
+// ---------- Calendario de los contratos ----------
+
+const calendario = montarCalendario({
+  $, el, pedir, NOMBRE_CADA, hoy: () => hoy(), chapa: (p, r) => chapaEtapa(p, r), resumenDe: (p) => resumenDe(p), explicar: (x) => explicar(x),
+  recargar: () => abrirRuta(),
+  alCrear: (clave, semana) => { cicloPendiente = { clave, semana }; location.hash = `#/p/${encodeURIComponent(clave)}`; },
+});
+
 // ---------- Lista ----------
 
 // Los grupos como se trabajan: numerados y, con varias unidades, uno por unidad.
@@ -290,11 +314,11 @@ function pintarLista(error) {
     if (p.esContrato) {
       const suyos = pautas.filter((x) => x.contrato && x.contrato.clave === p.clave);
       const n = suyos.length;
-      const proximo = n && p.estado !== 'cerrada' ? proximoCiclo(p.contenido.grupos, suyos, mesActual()) : null;
+      const proximo = n && p.estado !== 'cerrada' ? proximoDe(p, suyos) : null;
       return el('tr', { className: 'fila-contrato' }, el('td', { className: 'num' }, fichaReq(p)),
         el('td', {}, el('a', { href: `#/p/${encodeURIComponent(p.clave)}` }, p.titulo), el('small', {}, p.lugar)),
         el('td', {}, chapaEtapa(p, r)), el('td', { colSpan: 4, className: 'suave' }, ...(n || p.estado === 'cerrada' ? [`${n} ${n === 1 ? 'ciclo' : 'ciclos'}`, proximo ? ' · ' : '',
-          proximo ? (proximo.mes === mesActual() ? el('b', {}, 'Toca este mes') : `Próximo: ${nombreMes(proximo.mes)}`) : ''] : [botonPublicar(p)])), celdaOpciones(p));
+          proximo ? (proximo.ya ? el('b', {}, cuandoToca(proximo)) : cuandoToca(proximo)) : ''] : [conTareas(p) && parteDespues(p) ? `Parte la semana del ${textoSemana(lunesDe(inicioDe(p, [])))}` : botonPublicar(p)])), celdaOpciones(p));
     }
     return el('tr', { className: p.contrato ? 'fila-ciclo' : '' },
       el('td', { className: 'num' }, p.contrato ? '' : fichaReq(p)),
@@ -645,13 +669,15 @@ function abrirPauta(p) {
 
 const conTareas = (p) => p.contenido.grupos.some((g) => g.tareas.length);
 const porPublicar = (p) => p.estado !== 'cerrada' && !p.avance.entrega && (p.estado !== 'publicada' || p.sinPublicar);
+// Un contrato sin ciclos que parte más adelante: espera en el calendario
+const parteDespues = (k) => conCalendario && lunesDe(inicioDe(k, [])) > lunesDe(hoy());
 // Lo guardado todavía no está en los celulares. De un contrato, lo que se mira es su ciclo en curso.
 function faltaPublicar() {
   if (!conTareas(actual)) return false;
   if (!actual.esContrato) return porPublicar(actual);
   if (actual.estado === 'cerrada') return false;
   const ciclo = cicloEnCurso(actual.ciclos, enviado, actual.contenido);
-  return ciclo ? porPublicar(ciclo) || llevarAlCiclo(enviado, actual.contenido, ciclo).cambio : !actual.ciclos.length;
+  return ciclo ? porPublicar(ciclo) || llevarAlCiclo(enviado, actual.contenido, ciclo).cambio : !actual.ciclos.length && !parteDespues(actual);
 }
 
 // Las pestañas son los pasos del trabajo, y cada una dice en qué va
@@ -717,7 +743,7 @@ function dondeSeVe() {
   if (visibles.length) return `Los técnicos ven en el celular: ${visibles.join(', ')}.`;
   if (actual.ciclos.some((c) => c.estado === 'borrador')) return 'Los técnicos todavía no ven este contrato: su ciclo está en borrador. Presiona «Guardar y publicar».';
   if (actual.ciclos.length) return 'Los técnicos no ven este contrato ahora: no tiene ciclos en terreno. Crea el siguiente con «Crear ciclo».';
-  return 'Los técnicos todavía no ven este contrato. Arma el programa y presiona «Guardar y publicar»: se crea el ciclo de este mes. Para otro mes, usa «Crear ciclo».';
+  return 'Los técnicos todavía no ven este contrato. Arma el programa y presiona «Guardar y publicar»: se crea su primer ciclo, o queda en el calendario si parte más adelante.';
 }
 
 function cambio() {
@@ -774,6 +800,7 @@ function pintarPrograma() {
   }
   $('programa').classList.toggle('sin-cada', !actual.esContrato);
   pintarCadaTodas();
+  pintarPartida();
   pintarListaPrograma();
   pintarFichaPrograma();
 }
@@ -794,7 +821,7 @@ function pintarCadaTodas() {
   $('pr-caja-cada').hidden = !actual.esContrato || !grupos.length;
   const comun = cadaComun(grupos);
   $('pr-cada').replaceChildren(...(comun === null ? [el('option', { value: '' }, 'Según cada tarea')] : []),
-    ...Object.entries(NOMBRE_CADA).map(([v, n]) => el('option', { value: v }, n)));
+    ...frecuencias().map(([v, n]) => el('option', { value: v }, n)));
   $('pr-cada').value = comun === null ? '' : String(comun);
 }
 $('pr-cada').addEventListener('change', () => {
@@ -802,7 +829,8 @@ $('pr-cada').addEventListener('change', () => {
   if (v === '') return;
   const { grupos } = actual.contenido;
   if (cadaComun(grupos) === null && !confirm(`Hay tareas con frecuencias distintas. ¿Dejar todas en «${NOMBRE_CADA[v]}»?`)) { pintarCadaTodas(); return; }
-  ponerCada(grupos, Number(v));
+  ponerCada(grupos, aCada(v));
+  olvidarCambios(grupos.flatMap((g) => g.tareas));
   cambio();
   pintarPrograma();
 });
@@ -819,6 +847,33 @@ function enfocarFicha() {
 }
 
 let arrastrada = null; // id de la tarea que se arrastra
+function pintarPartida() {
+  $('pr-inicio-caja').hidden = !conCalendario || !actual.esContrato;
+  if (!actual.esContrato) return;
+  $('pr-inicio').value = inicioDe(actual, actual.ciclos);
+  $('pr-calendario').href = `#/calendario/${encodeURIComponent(actual.clave)}`;
+}
+$('pr-inicio').addEventListener('change', () => {
+  const inicio = $('pr-inicio').value;
+  const { plan } = actual.contenido;
+  // Los cambios a mano se hicieron sobre las semanas de antes: con otro inicio ya no corresponden.
+  if (!inicio || (plan && plan.cambios && plan.cambios.length && !confirm('Las semanas cambiadas a mano en el calendario vuelven a la propuesta. ¿Cambiar el inicio?'))) { pintarPartida(); return; }
+  actual.contenido.plan = { inicio };
+  cambio();
+  pintarFichaPrograma();
+});
+// Con otra frecuencia, lo cambiado a mano en esas tareas ya no corresponde.
+function olvidarCambios(tareas) {
+  const { plan } = actual.contenido;
+  if (plan && plan.cambios) plan.cambios = plan.cambios.filter((c) => !tareas.some((t) => t.id === c.t));
+}
+// Las próximas semanas de una tarea, para ver al tiro qué resulta de su frecuencia
+function proximas(t) {
+  const desde = lunesDe(hoy());
+  const r = proponer(actual, actual.ciclos, hoy(), sumarDias(desde, 1500)).filter((o) => o.id === t.id && !o.omitida).slice(0, 3);
+  return r.length ? el('p', { className: 'suave proximas' }, el('b', {}, 'Próximas semanas: '), r.map((o) => `${fechaCorta(o.semana)}${o.atrasada ? ' (atrasada)' : ''}`).join(', ')) : null;
+}
+
 function pintarListaPrograma() {
   const { grupos } = actual.contenido;
   const lista = $('pr-lista');
@@ -899,13 +954,14 @@ function elegirCada(g, t) {
   const vale = t ? cadaDe(g, t) : g.cada || 0;
   const poner = (v) => {
     if (v === null) delete x.cada; else x.cada = v;
+    olvidarCambios(t ? [t] : g.tareas.filter((y) => y.cada === undefined));
     cambio();
     pintarPrograma();
     ($('pr-ficha').querySelector('[name="cada"]:checked') || $('pr-otra')).focus({ preventScroll: true });
   };
-  const otra = el('select', { id: 'pr-otra', aria: 'Otra frecuencia', onchange: () => { if (otra.value !== '') poner(Number(otra.value)); } },
+  const otra = el('select', { id: 'pr-otra', aria: 'Otra frecuencia', onchange: () => { if (otra.value !== '') poner(aCada(otra.value)); } },
     ...(CADA_COMUN.includes(vale) ? [el('option', { value: '' }, 'Otra frecuencia')] : []),
-    ...Object.entries(NOMBRE_CADA).filter(([v]) => !CADA_COMUN.includes(Number(v))).map(([v, n]) => el('option', { value: v }, n)));
+    ...frecuencias().filter(([v]) => !CADA_COMUN.includes(Number(v))).map(([v, n]) => el('option', { value: v }, n)));
   otra.value = CADA_COMUN.includes(vale) ? '' : String(vale);
   otra.classList.toggle('puesta', !CADA_COMUN.includes(vale));
   return el('fieldset', { className: 'opciones-n cada-n' }, el('legend', {}, 'Cada cuánto'),
@@ -952,7 +1008,7 @@ function pintarFichaPrograma() {
       el('div', { className: 'mover' }, flecha(-1, '↑', 'Subir', i === 0 && !k), flecha(1, '↓', 'Bajar', ultimo))),
     el('label', {}, t ? 'Qué hay que hacer' : 'Nombre del grupo', nombre, el('small', { className: 'suave con-teclado' }, t ? 'Enter agrega la siguiente.' : 'Enter agrega una tarea.')),
     ...(t ? [el('label', {}, 'Indicaciones para el técnico', campoFicha(t, 'indicaciones', { filas: 3, placeholder: 'Opcional', maxLength: 2000 }))] : []),
-    ...(actual.esContrato ? [elegirCada(g, t)] : []),
+    ...(actual.esContrato ? [elegirCada(g, t), t && cadaDe(g, t) && conCalendario ? proximas(t) : null] : []),
     ...(t ? [el('div', { className: 'dos' },
       el('label', {}, 'Cantidad', campoFicha(t, 'cantidad', { placeholder: 'Ej.: 2 un.', maxLength: 40 })),
       el('label', {}, 'Fotos mínimas', campoFicha(t, 'fotosMin', { type: 'number', min: 0, max: 20 })))]
@@ -1173,6 +1229,7 @@ const publicarPauta = async (p) => (await pedir('POST', rutaPauta(p.clave, '/pub
 // «antes»: el programa que ya se había llevado al ciclo.
 async function publicarPrograma(clave, antes) {
   const k = await leerPauta(clave); // un intento anterior pudo quedar a medias
+  const parte = lunesDe(inicioDe(k, k.ciclos));
   let ciclo = cicloEnCurso(k.ciclos, antes, k.contenido);
   let texto;
   if (ciclo) {
@@ -1180,10 +1237,13 @@ async function publicarPrograma(clave, antes) {
     if (hay) ciclo = (await pedir('PUT', rutaPauta(ciclo.clave), { version: ciclo.version, titulo: ciclo.titulo, lugar: ciclo.lugar, contenido })).pauta;
     if (porPublicar(ciclo)) await publicarPauta(ciclo);
     texto = `Publicado en el ciclo «${ciclo.titulo}»: ya se ve en los celulares`;
+  } else if (!k.ciclos.length && conCalendario && parte > lunesDe(hoy())) {
+    texto = `Guardado. Parte la semana del ${fechaCorta(parte)}: su primer ciclo ya está propuesto en el calendario`;
   } else if (!k.ciclos.length) {
-    const mes = hoy().slice(0, 7);
+    const semana = lunesDe(hoy());
+    const mes = conCalendario ? mesDeSemana(semana) : hoy().slice(0, 7);
     ciclo = (await pedir('POST', rutaPauta(clave, '/ciclos'), {
-      nombre: nombreMes(mes), mes, tareas: k.contenido.grupos.flatMap((g) => g.tareas).map((t) => t.id),
+      nombre: nombreMes(mes), mes, semana, tareas: k.contenido.grupos.flatMap((g) => g.tareas).map((t) => t.id),
     })).pauta;
     await publicarPauta(ciclo);
     texto = `Se creó el ciclo «${ciclo.titulo}» y ya se ve en los celulares`;
@@ -1628,16 +1688,34 @@ async function bajarInforme(clave, boton, estado) {
 
 const mesActual = () => hoy().slice(0, 7);
 
+// Lo próximo que toca en un contrato: su semana propuesta. Con un servicio anterior al calendario, o si todo va «En
+// todos los ciclos» y no hay semanas que proponer, el mes.
+function proximoDe(k, ciclos) {
+  const { grupos } = k.contenido;
+  if (!conCalendario || !grupos.some((g) => g.tareas.some((t) => cadaDe(g, t)))) {
+    const p = proximoCiclo(grupos, ciclos, mesActual());
+    return p && { ...p, ya: p.mes === mesActual() };
+  }
+  const esta = lunesDe(hoy());
+  const v = visitasDe(k, ciclos, hoy(), sumarDias(esta, 800)).find((x) => !x.omitida);
+  if (!v) return null;
+  const semana = v.semana < esta ? esta : v.semana; // lo atrasado se hace ahora
+  return { semana, mes: mesDeSemana(semana), tareas: tocanEnSemana(k, ciclos, semana).size, ya: semana === esta };
+}
+const cuandoToca = (p) => (p.semana ? (p.ya ? 'Toca esta semana' : `Próxima visita: semana del ${textoSemana(p.semana)}`)
+  : p.ya ? 'Toca este mes' : `Próximo ciclo: ${nombreMes(p.mes)}`);
+
 function pintarCiclos() {
-  const ciclos = [...actual.ciclos].sort((a, b) => b.mes.localeCompare(a.mes) || b.creado.localeCompare(a.creado));
-  const proximo = proximoCiclo(actual.contenido.grupos, actual.ciclos, mesActual());
+  const ciclos = [...actual.ciclos].sort((a, b) => semanaDeCiclo(b).localeCompare(semanaDeCiclo(a)) || b.creado.localeCompare(a.creado));
+  const proximo = proximoDe(actual, actual.ciclos);
   const cerrado = actual.estado === 'cerrada';
   const cuantas = proximo && `${proximo.tareas === 1 ? 'Toca 1 tarea' : `Tocan ${proximo.tareas} tareas`} del programa.`;
   const hayTareas = actual.contenido.grupos.some((g) => g.tareas.length);
   $('panel-ciclos').replaceChildren(
     cerrado ? '' : el('div', { className: 'proximo' },
-      el('div', {}, el('b', {}, proximo ? `${proximo.mes === mesActual() ? 'Toca este mes' : 'Próximo ciclo'}: ${nombreMes(proximo.mes)}` : 'Sin mantenciones por programar'),
+      el('div', {}, el('b', {}, proximo ? cuandoToca(proximo) : 'Sin mantenciones por programar'),
         el('small', {}, cuantas || 'Puedes crear una visita correctiva.')),
+      el('a', { href: `#/calendario/${encodeURIComponent(actual.clave)}` }, 'Ver calendario'),
       el('button', { type: 'button', onclick: () => abrirCicloNuevo(true) }, 'Visita correctiva'),
       proximo ? el('button', { type: 'button', className: 'principal', onclick: () => abrirCicloNuevo() }, 'Crear ciclo') : ''),
     ciclos.length ? el('div', { className: 'tabla-caja' }, el('table', {},
@@ -1645,7 +1723,7 @@ function pintarCiclos() {
       el('tbody', {}, ...ciclos.map((c) => {
         const r = resumenDe(c);
         return el('tr', {},
-          el('td', {}, el('a', { href: `#/p/${encodeURIComponent(c.clave)}` }, c.titulo), c.titulo === nombreMes(c.mes) ? null : el('small', {}, nombreMes(c.mes))),
+          el('td', {}, el('a', { href: `#/p/${encodeURIComponent(c.clave)}` }, c.titulo), c.contenido.semana ? el('small', {}, `Semana del ${textoSemana(c.contenido.semana)}`) : c.titulo === nombreMes(c.mes) ? null : el('small', {}, nombreMes(c.mes))),
           el('td', {}, chapaEtapa(c, r)),
           el('td', { className: 'num' }, r.total ? `${r.realizadas} de ${r.total} (${r.porcentaje} %)` : '—'),
           el('td', {}, c.informe.numero || '—'), el('td', {}, c.informe.factura || '—'),
@@ -1654,7 +1732,7 @@ function pintarCiclos() {
 }
 
 let nombrePuesto = '';
-function abrirCicloNuevo(correctiva = false) {
+function abrirCicloNuevo(correctiva = false, semana = null) {
   if (cambios) { pestana('pauta'); pintarBarra(); $('p-error').textContent = 'Guarda el programa antes de crear un ciclo.'; return; }
   $('m-ciclo').textContent = '';
   $('f-ciclo').reset();
@@ -1663,13 +1741,17 @@ function abrirCicloNuevo(correctiva = false) {
   const ahora = mesActual();
   $('y-mes').replaceChildren(...Array.from({ length: 37 }, (_, i) => sumarMeses(ahora, i - 12)).map((m) => el('option', { value: m }, nombreMes(m))));
   nombrePuesto = '';
+  $('y-caja-mes').hidden = $('y-mes').disabled = conCalendario;
+  $('y-caja-semana').hidden = $('y-semana').disabled = !conCalendario;
   mesDeLaVisita();
+  if (semana && conCalendario) { $('y-semana').value = semana; proponerCiclo(); }
   $('d-ciclo').showModal();
   if (correctiva) $('y-lista').focus();
 }
-// La mantención parte en el mes que toca; una correctiva es de ahora.
+// La mantención parte en la semana (o el mes) que toca; una correctiva es de ahora.
 function mesDeLaVisita() {
-  const proximo = $('y-correctiva').checked ? null : proximoCiclo(actual.contenido.grupos, actual.ciclos, mesActual());
+  const proximo = $('y-correctiva').checked ? null : proximoDe(actual, actual.ciclos);
+  $('y-semana').value = (proximo && proximo.semana) || lunesDe(hoy());
   $('y-mes').value = proximo ? proximo.mes : mesActual();
   if (!$('y-mes').value) $('y-mes').value = mesActual(); // toca más allá de la lista
   proponerCiclo();
@@ -1678,19 +1760,29 @@ for (const id of ['y-programada', 'y-correctiva']) $(id).addEventListener('chang
 $('y-lista').addEventListener('input', contarCiclo);
 
 function proponerCiclo() {
-  const mes = $('y-mes').value;
+  const semana = conCalendario && $('y-semana').value ? lunesDe($('y-semana').value) : null;
+  if (conCalendario && !semana) return; // a medio escribir
+  const mes = semana ? mesDeSemana(semana) : $('y-mes').value;
+  if (semana) $('y-cual').textContent = `Semana del ${textoSemana(semana)}`;
   const correctiva = $('y-correctiva').checked;
   if (!$('y-nombre').value || $('y-nombre').value === nombrePuesto) {
-    nombrePuesto = nombreLibre(correctiva ? `Visita correctiva, ${nombreMes(mes).toLowerCase()}` : nombreMes(mes), actual.ciclos);
+    nombrePuesto = nombreLibre(correctiva ? `Visita correctiva, ${nombreMes(mes).toLowerCase()}`
+      : semana && actual.ciclos.some((c) => c.titulo === nombreMes(mes)) ? `Semana del ${fechaCorta(semana)}` : nombreMes(mes), actual.ciclos);
     $('y-nombre').value = nombrePuesto;
   }
   $('y-tareas').hidden = correctiva;
   $('y-caja-lista').hidden = !correctiva;
   const toca = tareasQueTocan(actual.contenido.grupos, actual.ciclos, mes);
+  if (semana) {
+    const ids = tocanEnSemana(actual, actual.ciclos, semana);
+    const despues = proponer(actual, actual.ciclos, semana, sumarDias(semana, 800)).filter((o) => !o.omitida && o.semana > semana);
+    for (const [id, x] of toca) { x.toca = ids.has(id); x.cuando = despues.find((o) => o.id === id)?.semana; }
+  }
+  const lapso = semana ? `la semana del ${textoSemana(semana)}` : `en ${nombreMes(mes).toLowerCase()}`;
   const cuantas = (si) => [...toca.values()].filter((x) => x.toca === si).length;
   const [si, no] = [cuantas(true), cuantas(false)];
   $('y-tareas').replaceChildren(
-    ...(si ? [el('p', { className: 'rotulo' }, `${si === 1 ? 'Toca' : 'Tocan'} en ${nombreMes(mes).toLowerCase()} (${si})`), ...gruposCiclo(toca, true)] : [el('p', { className: 'nota' }, 'Ninguna tarea toca este mes según el programa.')]),
+    ...(si ? [el('p', { className: 'rotulo' }, `${si === 1 ? 'Toca' : 'Tocan'} ${lapso} (${si})`), ...gruposCiclo(toca, true)] : [el('p', { className: 'nota' }, `Ninguna tarea toca ${semana ? 'esa semana' : 'este mes'} según el programa.`)]),
     ...(no ? [el('details', { open: !si }, el('summary', {}, `Todavía no ${no === 1 ? 'toca' : 'tocan'} (${no}). Márcalas si quieres adelantarlas`), ...gruposCiclo(toca, false))] : []));
   contarCiclo();
 }
@@ -1708,8 +1800,8 @@ function gruposCiclo(toca, si) {
     });
     return el('fieldset', {}, el('label', { className: 'casilla' }, todas, el('b', {}, g.nombre)),
       ...tareas.map((t, k) => {
-        const { cada, ultimo } = toca.get(t.id);
-        const detalle = [NOMBRE_CADA[cada], ultimo ? `última vez: ${nombreMes(ultimo).toLowerCase()}` : 'primera vez', si ? '' : `toca en ${nombreMes(sumarMeses(ultimo, cada)).toLowerCase()}`];
+        const { cada, ultimo, cuando } = toca.get(t.id);
+        const detalle = [NOMBRE_CADA[cada], ultimo ? `última vez: ${nombreMes(ultimo).toLowerCase()}` : 'primera vez', si ? '' : cuando ? `toca la semana del ${textoSemana(cuando)}` : ultimo && !conCalendario ? `toca en ${nombreMes(sumarMeses(ultimo, cada)).toLowerCase()}` : ''];
         return el('label', { className: 'casilla' }, casillas[k], el('span', {}, t.nombre, el('small', { className: 'suave' }, detalle.filter(Boolean).join(' · '))));
       }));
   });
@@ -1720,11 +1812,12 @@ function contarCiclo() {
   const correctiva = $('y-correctiva').checked;
   const n = correctiva ? tareasCorrectiva().reduce((x, g) => x + g.tareas.length, 0) : elegidasCiclo().length;
   $('y-publicar').disabled = !n; // sin tareas no hay nada que mostrar en el celular
-  const despues = $('y-mes').value > mesActual() ? ' Si lo publicas ahora, los técnicos lo ven desde hoy: para prepararlo sin mostrarlo, guárdalo como borrador.' : '';
+  const despues = (conCalendario ? $('y-semana').value > sumarDias(lunesDe(hoy()), 6) : $('y-mes').value > mesActual()) ? ' Si lo publicas ahora, los técnicos lo ven desde hoy: para prepararlo sin mostrarlo, guárdalo como borrador.' : '';
   $('y-cuenta').textContent = n ? `${n} ${n === 1 ? 'tarea' : 'tareas'} en este ciclo.${despues}`
     : correctiva ? 'Escribe al menos una tarea para publicarla, o guárdala como borrador.' : 'Marca al menos una tarea para publicarlo.';
 }
 $('y-mes').addEventListener('change', proponerCiclo);
+$('y-semana').addEventListener('change', proponerCiclo);
 $('f-ciclo').addEventListener('submit', async (e) => {
   e.preventDefault();
   const boton = e.submitter;
@@ -1732,11 +1825,11 @@ $('f-ciclo').addEventListener('submit', async (e) => {
   $('m-ciclo').textContent = '';
   $('y-borrador').disabled = $('y-publicar').disabled = true;
   try {
-    let { pauta } = await pedir('POST', rutaPauta(actual.clave, '/ciclos'), { nombre: $('y-nombre').value, mes: $('y-mes').value, tareas: correctiva ? [] : elegidasCiclo() });
+    let { pauta } = await pedir('POST', rutaPauta(actual.clave, '/ciclos'), { nombre: $('y-nombre').value, ...(conCalendario ? { semana: $('y-semana').value } : { mes: $('y-mes').value }), tareas: correctiva ? [] : elegidasCiclo() });
     // Desde aquí el ciclo ya existe: si algo falla se abre en borrador, y ahí se ve qué falta.
     try {
       const grupos = correctiva ? tareasCorrectiva() : [];
-      if (grupos.length) ({ pauta } = await pedir('PUT', rutaPauta(pauta.clave), { version: pauta.version, titulo: pauta.titulo, lugar: pauta.lugar, contenido: { grupos } }));
+      if (grupos.length) ({ pauta } = await pedir('PUT', rutaPauta(pauta.clave), { version: pauta.version, titulo: pauta.titulo, lugar: pauta.lugar, contenido: { ...pauta.contenido, grupos } }));
       if (boton === $('y-publicar')) await publicarPauta(pauta);
     } catch (x) { alert(`El ciclo se creó y quedó en borrador. ${explicar(x)}`); }
     $('d-ciclo').close();

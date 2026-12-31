@@ -19,7 +19,7 @@ function seguir(suyo, viejo, nuevo, campos) {
 export function cicloEnCurso(ciclos, ...programas) {
   const ids = new Set(programas.flatMap(tareasDe).map((t) => t.id));
   return ciclos.filter((c) => c.estado !== 'cerrada' && !c.avance.entrega && tareasDe(c.contenido).some((t) => ids.has(t.id)))
-    .sort((a, b) => (b.estado === 'publicada') - (a.estado === 'publicada') || b.mes.localeCompare(a.mes) || b.creado.localeCompare(a.creado))[0] || null;
+    .sort((a, b) => (b.estado === 'publicada') - (a.estado === 'publicada') || (b.contenido.semana || b.mes).localeCompare(a.contenido.semana || a.mes) || b.creado.localeCompare(a.creado))[0] || null;
 }
 
 // Lleva al ciclo solo lo que cambió en el programa entre «antes» y «despues». Lo que la oficina ajustó en el
