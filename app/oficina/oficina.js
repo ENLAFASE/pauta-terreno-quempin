@@ -23,6 +23,7 @@ const MOMENTO = { antes: 'Antes', durante: 'Durante', despues: 'Después', otro:
 let sesion = leerSesion();
 let pautas = [];
 let eliminadas = []; // las que se pueden recuperar
+let puedeEliminar = false; // un servicio anterior a «Eliminar» no manda la lista de eliminadas: la opción no se muestra
 let actual = null; // la pauta abierta, con los cambios sin guardar
 let enviado = null; // de un contrato: el programa que ya se llevó a su ciclo
 let cambios = false;
@@ -228,7 +229,11 @@ async function abrirRuta() {
       abrirPauta(pauta);
     } else {
       actual = null;
-      ({ pautas, eliminadas = [] } = await pedir('GET', '/api/pautas'));
+      const lista = await pedir('GET', '/api/pautas');
+      pautas = lista.pautas;
+      puedeEliminar = Array.isArray(lista.eliminadas);
+      eliminadas = lista.eliminadas || [];
+      $('mf-eliminar').hidden = !puedeEliminar;
       if (!enEjecucion.length) traerEnEjecucion(); // sin esperar: la lista ya está al abrir «Nueva pauta»
       pintarLista();
       ver('lista');
@@ -345,7 +350,7 @@ $('menu-fila').addEventListener('keydown', (e) => {
   if (e.key === 'Tab') { $('menu-fila').hidePopover(); return; }
   if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
   e.preventDefault();
-  $(document.activeElement === $('mf-compartir') ? 'mf-eliminar' : 'mf-compartir').focus();
+  $(puedeEliminar && document.activeElement === $('mf-compartir') ? 'mf-eliminar' : 'mf-compartir').focus();
 });
 // Es fijo en la ventana: al mover la página quedaría lejos de su fila
 addEventListener('scroll', () => { if ($('menu-fila').matches(':popover-open')) $('menu-fila').hidePopover(); }, true);
