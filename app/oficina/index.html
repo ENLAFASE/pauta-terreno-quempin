@@ -55,11 +55,12 @@
       </div>
       <div class="tabla-caja">
         <table>
-          <thead><tr><th>N°</th><th>Proyecto</th><th>Estado</th><th>Avance</th><th>Revisión</th><th>Fotos</th><th>Último reporte</th></tr></thead>
+          <thead><tr><th>N°</th><th>Proyecto</th><th>Estado</th><th>Avance</th><th>Revisión</th><th>Fotos</th><th>Último reporte</th><th aria-label="Opciones"></th></tr></thead>
           <tbody id="filas"></tbody>
         </table>
       </div>
       <p id="sin-filas" class="vacio" hidden></p>
+      <button id="ver-eliminados" class="enlace" type="button" hidden></button>
     </section>
 
     <section id="v-pauta" hidden>
@@ -70,9 +71,8 @@
         <span class="empuja"></span>
         <button id="p-modalidad" type="button" hidden></button>
         <button id="p-cerrar" type="button"></button>
-        <button id="p-guardar" type="button">Guardar borrador</button>
-        <button id="p-publicar" class="principal" type="button">Publicar</button>
-        <button id="p-ciclo" class="principal" type="button" hidden>Crear ciclo</button>
+        <button id="p-ciclo" type="button" hidden>Crear ciclo</button>
+        <button id="p-guardar" class="principal" type="button">Guardar y publicar</button>
       </div>
       <p id="p-donde" class="donde" hidden></p>
       <p id="p-error" class="error" role="alert"></p>
@@ -129,6 +129,33 @@
       <p id="m-nuevo" class="error" role="alert"></p>
       <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="n-crear" class="principal">Crear proyecto</button></div>
     </form>
+  </dialog>
+
+  <div id="menu-fila" class="menu" role="menu" aria-label="Opciones del proyecto" popover>
+    <button id="mf-compartir" type="button" role="menuitem">Compartir</button>
+    <button id="mf-eliminar" class="peligro" type="button" role="menuitem">Eliminar</button>
+  </div>
+
+  <dialog id="d-compartir" aria-labelledby="co-titulo">
+    <h2>Compartir</h2>
+    <p id="co-titulo" class="suave"></p>
+    <label>Enlace <input id="co-enlace" readonly></label>
+    <p id="co-aviso" class="suave" role="status"></p>
+    <div class="acciones"><button type="button" data-cerrar>Cerrar</button><a id="co-correo" class="boton">Correo</a><a id="co-whatsapp" class="boton" target="_blank" rel="noopener">WhatsApp</a><button id="co-copiar" class="principal" type="button">Copiar enlace</button></div>
+  </dialog>
+
+  <dialog id="d-eliminar" aria-labelledby="el-titulo">
+    <h2 id="el-titulo"></h2>
+    <p id="el-detalle"></p>
+    <p id="m-eliminar" class="error" role="alert"></p>
+    <div class="acciones"><button type="button" data-cerrar>Cancelar</button><button id="el-si" class="rechazar" type="button">Eliminar</button></div>
+  </dialog>
+
+  <dialog id="d-eliminados" aria-labelledby="ed-titulo">
+    <h2 id="ed-titulo">Proyectos eliminados</h2>
+    <ul id="ed-lista" class="eliminados"></ul>
+    <p id="m-eliminados" class="error" role="alert"></p>
+    <div class="acciones"><button type="button" data-cerrar>Cerrar</button></div>
   </dialog>
 
   <dialog id="d-ciclo">

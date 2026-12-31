@@ -52,7 +52,7 @@ export async function crearCiclo(req, env, contrato, persona) {
   // El nombre se revisa dentro del INSERT: dos clics seguidos no crean dos ciclos.
   const r = await env.DB.prepare(`INSERT INTO pautas (clave, req, titulo, lugar, estado, version, contenido, creado, creado_por, modificado, modificado_por)
     SELECT ?1, NULL, ?2, ?3, 'borrador', 1, ?4, ?5, ?6, ?5, ?6
-     WHERE NOT EXISTS (SELECT 1 FROM ciclos c JOIN pautas p ON p.clave = c.clave WHERE c.contrato = ?7 AND p.titulo = ?2)`)
+     WHERE NOT EXISTS (SELECT 1 FROM ciclos c JOIN pautas p ON p.clave = c.clave WHERE c.contrato = ?7 AND p.titulo = ?2 AND p.clave NOT IN (SELECT clave FROM eliminadas))`)
     .bind(clave, nombre, contrato.lugar, JSON.stringify(equipos.length ? { grupos, equipos } : { grupos }), ahora, persona.iniciales, contrato.clave).run();
   if (!r.meta.changes) return mal({ error: 'ciclo-repetido' }, 409);
   await env.DB.prepare('INSERT INTO ciclos (clave, contrato, mes) VALUES (?, ?, ?)').bind(clave, contrato.clave, d.mes).run();
@@ -64,7 +64,7 @@ export async function historialDe(env, contrato) {
   const { results } = await env.DB.prepare(`SELECT p.clave, p.titulo, c.mes, f.propios,
       (SELECT MAX(visita) FROM (SELECT visita FROM fotos WHERE clave = p.clave
         UNION ALL SELECT visita FROM eventos WHERE clave = p.clave AND tipo = 'reporte')) AS fecha
-     FROM ciclos c JOIN pautas p ON p.clave = c.clave JOIN fichas f ON f.clave = c.clave WHERE c.contrato = ?`).bind(contrato).all();
+     FROM ciclos c JOIN pautas p ON p.clave = c.clave JOIN fichas f ON f.clave = c.clave WHERE c.contrato = ? AND p.clave NOT IN (SELECT clave FROM eliminadas)`).bind(contrato).all();
   return results.map(({ propios, ...x }) => {
     const { estados = {}, numero = '', mantenimiento = '' } = JSON.parse(propios);
     return { ...x, estados, numero, mantenimiento };

@@ -358,6 +358,12 @@ function historial(d, equipos) {
 }
 
 // Los ciclos hasta este, con lo que se ve ahora en pantalla para el actual.
+// El archivo lleva el nombre corto del Portal; el título del Word, el completo (Enzo y CM, 2026-12-30). Sin corto, el completo.
+export function nombreArchivo({ numero, corto, titulo, ciclo, fecha }) {
+  const nombre = [numero, (corto || titulo).slice(0, 80), ciclo].filter(Boolean).join(' ').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return `Preinforme ${nombre} ${fecha}.docx`;
+}
+
 export function historialHasta(lista, clave, d, fecha, titulo) {
   const yo = { clave, titulo, fecha: fecha || null, estados: d.estados, numero: d.numero, mantenimiento: d.mantenimiento };
   const mes = (lista.find((h) => h.clave === clave) || {}).mes;

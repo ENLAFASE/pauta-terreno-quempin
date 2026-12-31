@@ -4,7 +4,7 @@ Quien ya entró al Portal QUEMPIN con su cuenta Microsoft 365 no escribe usuario
 
 ## Cómo funciona
 
-1. La oficina, dentro del marco del Portal, le pregunta quién es la persona (`postMessage`, solo con el origen `PORTAL` de `app/config.js`).
+1. La oficina, dentro del marco del Portal, le pregunta quién es la persona (`postMessage`, solo con los orígenes `PORTALES` de `app/config.js`).
 2. El Portal responde con el `id_token` de Microsoft. Dice quién es; no da permiso sobre archivos ni correo.
 3. `POST /api/sesion/portal` comprueba firma, inquilino, app y vigencia (`servicio/src/microsoft.js`), busca el correo en `cuentas_portal` y abre una sesión de 7 días. El rol sale de `usuarios`, nunca del token. Un técnico no entra por aquí.
 4. Si la sesión guardada es de otra cuenta, se cambia por la de quien está en el Portal.

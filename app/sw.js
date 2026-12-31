@@ -2,7 +2,7 @@
 // Primero lo guardado, y por detrás se trae la versión nueva: los cambios se ven al abrir
 // la siguiente vez. Las llamadas al servicio (/api) nunca pasan por aquí.
 
-const VERSION = 'terreno-pautas-5';
+const VERSION = 'terreno-pautas-6';
 const ARCHIVOS = [
   './',
   './index.html',

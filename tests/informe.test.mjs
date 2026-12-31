@@ -42,3 +42,10 @@ test('el .docx tiene XML bien escapado, sin comentarios internos, y su ZIP cuadr
   const dato = new TextEncoder().encode('prueba ñ');
   assert.equal(crc32(dato), crcNode(dato));
 });
+
+test('el archivo lleva el nombre corto del Portal; sin él, el completo', async () => {
+  const { nombreArchivo } = await import('../app/oficina/informe.js');
+  const d = { numero: 'EJ-1/2', titulo: 'Mantención completa de la sala de calderas', ciclo: '', fecha: '2026-12-30' };
+  assert.equal(nombreArchivo({ ...d, corto: 'Calderas: Liceo' }), 'Preinforme EJ-1 2 Calderas Liceo 2026-12-30.docx');
+  assert.equal(nombreArchivo({ ...d, ciclo: 'Marzo 2027' }), 'Preinforme EJ-1 2 Mantención completa de la sala de calderas Marzo 2027 2026-12-30.docx');
+});

@@ -69,6 +69,16 @@ CREATE TABLE IF NOT EXISTS ciclos (
 
 CREATE INDEX IF NOT EXISTS ciclos_contrato ON ciclos (contrato);
 
+-- (2026-12-30) Proyectos eliminados en la oficina. La pauta, sus fotos y sus avances siguen en la base: se pueden
+-- recuperar, y lo que un celular tenga por subir igual llega. Mientras está aquí, la pauta suelta su N°.
+CREATE TABLE IF NOT EXISTS eliminadas (
+  clave TEXT PRIMARY KEY,
+  req   TEXT,                         -- el N° que tenía, para devolvérselo
+  con   TEXT,                         -- en un ciclo, el contrato con el que se eliminó
+  por   TEXT NOT NULL,
+  t     TEXT NOT NULL
+);
+
 -- Datos del requerimiento para el informe (cliente, RUT, N° Doc.…). Aparte de «pautas» a propósito:
 -- lo que ven los celulares nunca lee esta tabla.
 CREATE TABLE IF NOT EXISTS fichas (
